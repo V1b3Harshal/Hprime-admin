@@ -261,7 +261,7 @@ export const Feedback = () => {
               <Button variant="secondary" className="rounded-full px-8">
                 Save Draft
               </Button>
-              <Button className="rounded-full px-8 gap-2" onClick={() => alert('Survey creation logic will connect to backend API here.')}>
+              <Button className="rounded-full px-8 gap-2" onClick={() => alert('Survey creation is currently handled via AI Behavioral Triggers in the Intelligence tab. Manual broadcast is coming soon.')}>
                 <CheckCircle className="h-4 w-4" /> Launch Survey
               </Button>
             </div>

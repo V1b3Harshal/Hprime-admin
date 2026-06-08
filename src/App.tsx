@@ -10,6 +10,7 @@ import { Providers } from './pages/Providers';
 import { Feedback } from './pages/Feedback';
 import { Intelligence } from './pages/Intelligence';
 import { UserDetail } from './pages/UserDetail';
+import Copilot from './pages/Copilot';
 
 import { supabase } from './lib/supabase';
 
@@ -82,6 +83,7 @@ function AppRoutes() {
         <Route path="/system" element={<System />} />
         <Route path="/moderation" element={<Moderation />} />
         <Route path="/intelligence" element={<Intelligence />} />
+        <Route path="/copilot" element={<Copilot />} />
         <Route path="/providers" element={<Providers />} />
         <Route path="/analytics" element={<Analytics />} />
         <Route path="/feedback" element={<Feedback />} />

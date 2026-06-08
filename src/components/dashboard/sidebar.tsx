@@ -15,6 +15,7 @@ import {
   ChevronDown,
   User,
   Search,
+  Bot,
 } from "lucide-react";
 import {
   Sidebar,
@@ -43,6 +44,7 @@ import { cn } from "@/lib/utils";
 
 const navItems = [
   { title: "Dashboard", icon: LayoutDashboard, href: "/" },
+  { title: "Copilot", icon: Bot, href: "/copilot" },
   { title: "Users", icon: Users, href: "/users" },
   { title: "Intelligence", icon: MessageCircle, href: "/intelligence" },
   { title: "Moderation", icon: Layers, href: "/moderation" },
@@ -66,10 +68,9 @@ export function DashboardSidebar(
           <DropdownMenu>
             <DropdownMenuTrigger className="flex items-center gap-2 outline-none w-full justify-start">
               <Avatar className="size-7.5 shrink-0">
-                <AvatarImage src="/ln.png" />
-                <AvatarFallback>LN</AvatarFallback>
+                <AvatarFallback>HP</AvatarFallback>
               </Avatar>
-              <span className="text-sm font-medium">Square Marketing</span>
+              <span className="text-sm font-medium">HPrime</span>
               <ChevronDown className="size-3 text-muted-foreground shrink-0" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-56">

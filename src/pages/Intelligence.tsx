@@ -1,11 +1,14 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
-import { Brain, Activity, Zap, User, Trash2, BarChart3, Users } from 'lucide-react';
+import { Brain, Activity, Zap, User, Trash2, BarChart3, Users, Plus, Sparkles } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/card';
 import { Button } from '../components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '../components/ui/avatar';
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '../components/ui/sheet';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetFooter } from '../components/ui/sheet';
+import { Input } from '../components/ui/input';
+import { Textarea } from '../components/ui/textarea';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 
 export const Intelligence = () => {
   const navigate = useNavigate();
@@ -14,6 +17,68 @@ export const Intelligence = () => {
   const [generating, setGenerating] = useState(false);
   const [data, setData] = useState<any>(null);
   const [selectedActivity, setSelectedActivity] = useState<any>(null);
+  const [showTriggerForm, setShowTriggerForm] = useState(false);
+  const [aiPrompt, setAiPrompt] = useState('');
+  const [generatingAI, setGeneratingAI] = useState(false);
+  const [newTrigger, setNewTrigger] = useState({
+    name: '',
+    action_type: 'survey',
+    condition_event: 'Finished Playback',
+    cooldown_hours: 24,
+    ai_prompt_template: '',
+  });
+
+  const handleGenerateWithAI = async () => {
+    if (!aiPrompt) return;
+    try {
+      setGeneratingAI(true);
+      const res = await fetch('https://behavioral-engine.v1b3-content.workers.dev/admin/generate-trigger', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: aiPrompt })
+      });
+      if (!res.ok) throw new Error('Generation failed');
+      const data = await res.json();
+      setNewTrigger(prev => ({
+        ...prev,
+        name: data.name || prev.name,
+        action_type: data.action_type || prev.action_type,
+        condition_event: data.condition_event || prev.condition_event,
+        cooldown_hours: data.cooldown_hours || prev.cooldown_hours,
+        ai_prompt_template: data.ai_prompt_template || prev.ai_prompt_template
+      }));
+      setAiPrompt('');
+    } catch (err) {
+      console.error(err);
+      alert('Failed to generate with AI');
+    } finally {
+      setGeneratingAI(false);
+    }
+  };
+
+  const handleCreateTrigger = async () => {
+    try {
+      setLoading(true);
+      await api.fetch('/v1/admin/ai/triggers', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: newTrigger.name,
+          action_type: newTrigger.action_type,
+          condition: { event: newTrigger.condition_event },
+          cooldown_hours: newTrigger.cooldown_hours,
+          ai_prompt_template: newTrigger.ai_prompt_template,
+          is_active: true
+        })
+      });
+      setShowTriggerForm(false);
+      fetchData(activeTab);
+      setNewTrigger({ name: '', action_type: 'survey', condition_event: 'Finished Playback', cooldown_hours: 24, ai_prompt_template: '' });
+    } catch (error) {
+      console.error('Error creating trigger:', error);
+      alert('Failed to create trigger');
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
     fetchData(activeTab);
@@ -73,7 +138,7 @@ export const Intelligence = () => {
     e.stopPropagation();
     if (!window.confirm('Clear all insights for this user?')) return;
     try {
-      await api.fetch(`/admin/users/${userId}/insights`, { method: 'DELETE' });
+      await api.fetch(`/v1/admin/users/${userId}/insights`, { method: 'DELETE' });
       fetchData(activeTab);
     } catch (error) {
       console.error('Error clearing user insights:', error);
@@ -143,6 +208,11 @@ export const Intelligence = () => {
           {activeTab === 'activity' && (
             <Button variant="outline" className="text-destructive hover:bg-destructive/10" onClick={handleClearAllActivity}>
               Clear All Activity Logs
+            </Button>
+          )}
+          {activeTab === 'triggers' && (
+            <Button onClick={() => setShowTriggerForm(true)} className="gap-2">
+              <Plus size={16} /> Create Trigger
             </Button>
           )}
         </div>
@@ -449,6 +519,97 @@ export const Intelligence = () => {
               )}
             </div>
           )}
+        </SheetContent>
+      </Sheet>
+
+      <Sheet open={showTriggerForm} onOpenChange={setShowTriggerForm}>
+        <SheetContent className="sm:max-w-md overflow-y-auto">
+          <SheetHeader>
+            <SheetTitle>Create Behavioral Trigger</SheetTitle>
+            <SheetDescription>Configure an automated AI action based on user activity.</SheetDescription>
+          </SheetHeader>
+          <div className="mt-6 space-y-4">
+            
+            {/* AI Generation Box */}
+            <div className="bg-primary/5 p-4 rounded-md border border-primary/20 space-y-3">
+              <div className="flex gap-2 items-center">
+                <Sparkles size={16} className="text-primary" />
+                <label className="text-sm font-semibold text-primary">Magic Auto-Fill</label>
+              </div>
+              <Textarea 
+                placeholder="e.g. When someone signs up, send them a welcome email..." 
+                value={aiPrompt} 
+                onChange={e => setAiPrompt(e.target.value)}
+                className="h-20 text-sm"
+              />
+              <Button onClick={handleGenerateWithAI} disabled={generatingAI || !aiPrompt} className="w-full gap-2" variant="secondary">
+                {generatingAI ? 'Generating...' : <><Sparkles size={14} /> Generate Trigger</>}
+              </Button>
+            </div>
+            
+            <div className="flex items-center gap-2 py-2">
+              <div className="h-px bg-border flex-1"></div>
+              <span className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">Or Configure Manually</span>
+              <div className="h-px bg-border flex-1"></div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Trigger Name</label>
+              <Input 
+                value={newTrigger.name} 
+                onChange={e => setNewTrigger({...newTrigger, name: e.target.value})} 
+                placeholder="e.g. Finished Movie Survey" 
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Action Type</label>
+              <Select value={newTrigger.action_type} onValueChange={v => setNewTrigger({...newTrigger, action_type: v})}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="survey">Popup Survey</SelectItem>
+                  <SelectItem value="push_notification">Push Notification</SelectItem>
+                  <SelectItem value="admin_insight">Admin Insight</SelectItem>
+                  <SelectItem value="email">Email</SelectItem>
+                  <SelectItem value="admin_notification">Admin Notification</SelectItem>
+                  <SelectItem value="posthog_action">PostHog Action</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Condition (Event Name)</label>
+              <Input 
+                value={newTrigger.condition_event} 
+                onChange={e => setNewTrigger({...newTrigger, condition_event: e.target.value})} 
+                placeholder="e.g. Finished Playback, custom_event_name"
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Cooldown in Hours (0 for no cooldown)</label>
+              <Input 
+                type="number" 
+                value={newTrigger.cooldown_hours} 
+                onChange={e => setNewTrigger({...newTrigger, cooldown_hours: Number(e.target.value)})} 
+                min={0}
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium">AI Prompt Template</label>
+              <Textarea 
+                value={newTrigger.ai_prompt_template} 
+                onChange={e => setNewTrigger({...newTrigger, ai_prompt_template: e.target.value})} 
+                placeholder="Instruct the AI what to generate. You can use {user_name}."
+                className="h-32"
+              />
+            </div>
+          </div>
+          <SheetFooter className="mt-6 flex sm:justify-end gap-2">
+            <Button variant="outline" onClick={() => setShowTriggerForm(false)}>Cancel</Button>
+            <Button onClick={handleCreateTrigger} disabled={loading || !newTrigger.name || !newTrigger.ai_prompt_template}>
+              {loading ? 'Saving...' : 'Create Trigger'}
+            </Button>
+          </SheetFooter>
         </SheetContent>
       </Sheet>
     </div>
