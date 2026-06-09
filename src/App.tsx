@@ -66,8 +66,6 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   return <>{children}</>;
 };
 
-import { Analytics } from './pages/Analytics';
-
 function AppRoutes() {
   const { session, loading } = useAuth();
   
@@ -85,7 +83,6 @@ function AppRoutes() {
         <Route path="/intelligence" element={<Intelligence />} />
         <Route path="/copilot" element={<Copilot />} />
         <Route path="/providers" element={<Providers />} />
-        <Route path="/analytics" element={<Analytics />} />
         <Route path="/feedback" element={<Feedback />} />
         <Route path="/notifications" element={<Notifications />} />
       </Route>

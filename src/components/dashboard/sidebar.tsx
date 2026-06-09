@@ -16,6 +16,7 @@ import {
   User,
   Search,
   Bot,
+  LineChart,
 } from "lucide-react";
 import {
   Sidebar,

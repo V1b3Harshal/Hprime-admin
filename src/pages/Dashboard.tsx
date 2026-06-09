@@ -1,31 +1,124 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
-import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, BarChart, Bar, PieChart, Pie, Cell } from 'recharts';
-import { Activity, Users, UserPlus, AlertCircle, PlayCircle, Clock, Globe, Laptop, Link2, Filter } from 'lucide-react';
+import { Activity, AlertCircle, PlayCircle, Clock, ServerOff, UserX, AlertTriangle, CheckCircle2, Trophy, Ghost, User, Eye, BarChart2, Ban, LogOut, ChevronsUpDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table';
+import { Button } from '../components/ui/button';
+import { Avatar, AvatarFallback, AvatarImage } from '../components/ui/avatar';
+import { flexRender, getCoreRowModel, getPaginationRowModel, getSortedRowModel, useReactTable } from '@tanstack/react-table';
+import type { ColumnDef, SortingState } from '@tanstack/react-table';
+import { api } from '../lib/api';
 
 interface AnalyticsData {
   liveWatchers: number;
-  traffic: { date: string; pageviews: number; plays: number }[];
   topContent: { tmdb_id: string; views: number }[];
-  liveFeed: { event: string; distinct_id: string; timestamp: string; tmdb_id?: string }[];
-  geography: { country: string; count: number }[];
-  devices: { os: string; count: number }[];
-  referrers: { domain: string; count: number }[];
-  funnel: {
-    pageviews: number;
-    modals: number;
-    signups: number;
-    plays: number;
-  };
+  liveFeed: { event: string; distinct_id: string; timestamp: string; tmdb_id?: string; person_name?: string; person_username?: string; person_avatar?: string }[];
+  deadContent: { movie: string; started: number; confirmed: number; success_rate: number }[];
+  newTopContent: { movie: string; started: number; confirmed: number; success_rate: number }[];
+  worstProviders: { provider: string; attempts: number; confirmed: number; success_rate: number }[];
+  topProviders: { provider: string; attempts: number; confirmed: number; success_rate: number }[];
+  deadUsers: { user: string; name?: string; username?: string; started: number; confirmed: number; success_rate: number }[];
+  topUsers: { user: string; name?: string; username?: string; confirmed: number }[];
+  explorers: { user: string; avatar?: string; name?: string; username?: string; pageviews: number }[];
 }
 
-const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#a855f7'];
-
 export const Dashboard = () => {
+  const navigate = useNavigate();
   const [data, setData] = useState<AnalyticsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [sorting, setSorting] = useState<SortingState>([{ id: 'pageviews', desc: true }]);
+
+  const toggleBan = async (id: string) => {
+    if (!confirm(`Are you sure you want to ban this user?`)) return;
+    try {
+      await api.fetch(`/v1/admin/users/${id}/ban`, {
+        method: 'POST',
+        body: JSON.stringify({ banned: true, reason: 'Banned from Dashboard' })
+      });
+      alert('User banned successfully');
+    } catch (err) {
+      alert('Failed to ban user');
+    }
+  };
+
+  const forceLogout = async (id: string) => {
+    if (!confirm('Force logout this user from all devices?')) return;
+    try {
+      await api.fetch(`/v1/admin/users/${id}/revoke-sessions`, { method: 'POST' });
+      alert('Sessions revoked');
+    } catch (err) {
+      alert('Failed to revoke sessions');
+    }
+  };
+
+  const columns = useMemo<ColumnDef<any>[]>(() => [
+    {
+      accessorKey: "user",
+      header: "User",
+      cell: ({ row }) => {
+        const u = row.original;
+        return (
+          <div className="flex items-center gap-3">
+            <Avatar className="size-8 border">
+              <AvatarImage src={u.avatar} alt="Avatar" />
+              <AvatarFallback><User size={14} className="text-muted-foreground" /></AvatarFallback>
+            </Avatar>
+            <div className="flex flex-col">
+              <span className="font-semibold text-sm">{u.name || 'Unknown'}</span>
+              <span className="text-xs text-muted-foreground">@{u.username || u.user.substring(0,8)}</span>
+            </div>
+          </div>
+        );
+      },
+    },
+    {
+      accessorKey: "pageviews",
+      header: ({ column }) => (
+        <Button variant="ghost" className="h-auto p-0 font-medium text-xs hover:bg-transparent" onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}>
+          Views <ChevronsUpDown className="ml-1 size-3" />
+        </Button>
+      ),
+      cell: ({ row }) => <span className="font-bold">{row.original.pageviews}</span>,
+    },
+    {
+      id: "actions",
+      header: () => <div className="text-right">Actions</div>,
+      cell: ({ row }) => {
+        const u = row.original;
+        return (
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" size="icon" className="size-8" onClick={() => navigate('/users/' + u.user)} title="View User Details">
+              <Eye size={14} />
+            </Button>
+            <Button variant="outline" size="icon" className="size-8" asChild title="View PostHog Analytics">
+              <a href={`https://us.posthog.com/person/${u.user}`} target="_blank" rel="noopener noreferrer">
+                <BarChart2 size={14} />
+              </a>
+            </Button>
+            <Button variant="outline" size="icon" className="size-8 hover:bg-destructive hover:text-destructive-foreground" onClick={() => toggleBan(u.user)} title="Ban User">
+              <Ban size={14} />
+            </Button>
+            <Button variant="outline" size="icon" className="size-8" onClick={() => forceLogout(u.user)} title="Force Logout">
+              <LogOut size={14} />
+            </Button>
+          </div>
+        );
+      },
+    },
+  ], [navigate]);
+
+  const table = useReactTable({
+    data: data?.explorers || [],
+    columns,
+    state: { sorting },
+    onSortingChange: setSorting,
+    getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+    getPaginationRowModel: getPaginationRowModel(),
+    initialState: { pagination: { pageSize: 5 } },
+  });
 
   useEffect(() => {
     const fetchAnalytics = async () => {
@@ -66,31 +159,7 @@ export const Dashboard = () => {
   if (error) return <div className="p-6 text-red-500">Error loading dashboard: {error}</div>;
   if (!data) return null;
 
-  // Calculate DAU from traffic (last element is today)
-  const todayTraffic = data.traffic[data.traffic.length - 1] || { pageviews: 0, plays: 0 };
-  const yesterdayTraffic = data.traffic[data.traffic.length - 2] || { pageviews: 0, plays: 0 };
-  
-  const dauTrend = todayTraffic.pageviews >= yesterdayTraffic.pageviews ? "up" : "down";
-
-  // Format date for chart: YYYY-MM-DD -> DD MMM
-  const formattedTraffic = data.traffic.map(t => {
-    const d = new Date(t.date);
-    return {
-      ...t,
-      displayDate: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-    };
-  });
-
-  // Calculate Conversion Rate
-  const lpc = data.funnel.pageviews > 0 ? ((data.funnel.signups / data.funnel.pageviews) * 100).toFixed(1) : "0.0";
-
-  // Format Funnel Data
-  const funnelData = [
-    { name: 'Landing View', value: data.funnel.pageviews },
-    { name: 'Opened Modal', value: data.funnel.modals },
-    { name: 'Signed Up', value: data.funnel.signups },
-    { name: 'Played Video', value: data.funnel.plays }
-  ];
+  const dashboardUrl = import.meta.env.VITE_POSTHOG_SHARED_DASHBOARD_URL;
 
   return (
     <div className="flex flex-col gap-6 p-6 pb-20">
@@ -102,19 +171,21 @@ export const Dashboard = () => {
         </p>
       </div>
 
-      {/* KPI Row */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-        <Card className="border-primary/50 bg-primary/5">
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between space-y-0 pb-2">
-              <p className="text-sm font-medium">Landing Conv. Rate</p>
-              <Filter className="h-4 w-4 text-primary" />
-            </div>
-            <div className="text-2xl font-bold">{lpc}%</div>
-            <p className="text-xs text-muted-foreground">Sign-ups per visit</p>
-          </CardContent>
-        </Card>
+      {/* PostHog Iframe */}
+      {dashboardUrl && (
+        <div className="w-full h-[600px] mb-2">
+          <iframe
+            src={dashboardUrl}
+            className="w-full h-full border-none rounded-xl shadow-sm bg-background"
+            title="PostHog Analytics Dashboard"
+            allowFullScreen
+            sandbox="allow-scripts allow-same-origin allow-popups"
+          />
+        </div>
+      )}
 
+      {/* KPI Row */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <Card>
           <CardContent className="p-6">
             <div className="flex items-center justify-between space-y-0 pb-2">
@@ -123,30 +194,6 @@ export const Dashboard = () => {
             </div>
             <div className="text-2xl font-bold">{data.liveWatchers}</div>
             <p className="text-xs text-muted-foreground">Active in last 15 minutes</p>
-          </CardContent>
-        </Card>
-        
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between space-y-0 pb-2">
-              <p className="text-sm font-medium">Daily Pageviews</p>
-              <Users className="h-4 w-4 text-muted-foreground" />
-            </div>
-            <div className="text-2xl font-bold">{todayTraffic.pageviews}</div>
-            <p className={`text-xs ${dauTrend === 'up' ? 'text-green-500' : 'text-red-500'}`}>
-              {dauTrend === 'up' ? '↑' : '↓'} vs yesterday ({yesterdayTraffic.pageviews})
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between space-y-0 pb-2">
-              <p className="text-sm font-medium">Video Plays Today</p>
-              <PlayCircle className="h-4 w-4 text-muted-foreground" />
-            </div>
-            <div className="text-2xl font-bold">{todayTraffic.plays}</div>
-            <p className="text-xs text-muted-foreground">Total streams initiated today</p>
           </CardContent>
         </Card>
 
@@ -162,148 +209,126 @@ export const Dashboard = () => {
         </Card>
       </div>
 
-      {/* Main Charts Row */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-7">
-        <Card className="col-span-4">
+      {/* Content Health Row */}
+      <div className="grid gap-4 md:grid-cols-2">
+        <Card>
           <CardHeader>
-            <CardTitle>Traffic Overview (7 Days)</CardTitle>
-            <CardDescription>Pageviews vs Video Plays</CardDescription>
+            <CardTitle className="flex items-center gap-2"><CheckCircle2 className="w-5 h-5 text-green-500" /> Top Content (Reliable)</CardTitle>
+            <CardDescription>Most watched titles with the highest success rates</CardDescription>
           </CardHeader>
-          <CardContent className="pl-0">
-            <div className="h-[300px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={formattedTraffic} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="colorPageviews" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#8884d8" stopOpacity={0.3}/>
-                      <stop offset="95%" stopColor="#8884d8" stopOpacity={0}/>
-                    </linearGradient>
-                    <linearGradient id="colorPlays" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#82ca9d" stopOpacity={0.3}/>
-                      <stop offset="95%" stopColor="#82ca9d" stopOpacity={0}/>
-                    </linearGradient>
-                  </defs>
-                  <XAxis dataKey="displayDate" stroke="#888888" fontSize={12} tickLine={false} axisLine={false} />
-                  <YAxis stroke="#888888" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(value) => `${value}`} />
-                  <RechartsTooltip contentStyle={{ backgroundColor: '#1f2937', border: 'none', borderRadius: '8px' }} />
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#333" />
-                  <Area type="monotone" dataKey="pageviews" name="Pageviews" stroke="#8884d8" fillOpacity={1} fill="url(#colorPageviews)" />
-                  <Area type="monotone" dataKey="plays" name="Video Plays" stroke="#82ca9d" fillOpacity={1} fill="url(#colorPlays)" />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
+          <CardContent>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Movie</TableHead>
+                  <TableHead>Attempts</TableHead>
+                  <TableHead>Success Rate</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {(data.newTopContent || []).map((c, i) => (
+                  <TableRow key={i}>
+                    <TableCell className="font-medium">{c.movie || 'Unknown'}</TableCell>
+                    <TableCell>{c.started}</TableCell>
+                    <TableCell className="text-green-500">{c.success_rate}%</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           </CardContent>
         </Card>
 
-        <Card className="col-span-3">
+        <Card>
           <CardHeader>
-            <CardTitle>Top Content (7 Days)</CardTitle>
-            <CardDescription>Most watched TMDB IDs</CardDescription>
+            <CardTitle className="flex items-center gap-2"><AlertTriangle className="w-5 h-5 text-red-500" /> Dead Content (Failing)</CardTitle>
+            <CardDescription>Titles failing to play for users</CardDescription>
           </CardHeader>
-          <CardContent className="pl-0">
-             <div className="h-[300px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={data.topContent} layout="vertical" margin={{ top: 0, right: 30, left: 20, bottom: 0 }}>
-                  <XAxis type="number" hide />
-                  <YAxis dataKey="tmdb_id" type="category" stroke="#888888" fontSize={12} tickLine={false} axisLine={false} width={80} />
-                  <RechartsTooltip contentStyle={{ backgroundColor: '#1f2937', border: 'none', borderRadius: '8px' }} />
-                  <Bar dataKey="views" fill="#8884d8" radius={[0, 4, 4, 0]} name="Total Views" />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+          <CardContent>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Movie</TableHead>
+                  <TableHead>Attempts</TableHead>
+                  <TableHead>Success Rate</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {(data.deadContent || []).map((c, i) => (
+                  <TableRow key={i}>
+                    <TableCell className="font-medium">{c.movie || 'Unknown'}</TableCell>
+                    <TableCell>{c.started}</TableCell>
+                    <TableCell className="text-red-500">{c.success_rate}%</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           </CardContent>
         </Card>
       </div>
 
-      {/* Audience Insights Row */}
-      <div className="grid gap-4 md:grid-cols-3">
+      {/* Provider & User Health Row */}
+      <div className="grid gap-4 md:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2"><Globe className="w-4 h-4" /> Top Countries</CardTitle>
+            <CardTitle className="flex items-center gap-2"><ServerOff className="w-5 h-5 text-orange-500" /> Provider Reliability</CardTitle>
+            <CardDescription>Worst performing providers right now</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="h-[250px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={data.geography} layout="vertical" margin={{ top: 0, right: 10, left: 20, bottom: 0 }}>
-                  <XAxis type="number" hide />
-                  <YAxis dataKey="country" type="category" stroke="#888888" fontSize={12} tickLine={false} axisLine={false} width={80} />
-                  <RechartsTooltip contentStyle={{ backgroundColor: '#1f2937', border: 'none', borderRadius: '8px' }} />
-                  <Bar dataKey="count" fill="#0088FE" radius={[0, 4, 4, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Provider</TableHead>
+                  <TableHead>Attempts</TableHead>
+                  <TableHead>Success Rate</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {(data.worstProviders || []).map((p, i) => (
+                  <TableRow key={i}>
+                    <TableCell className="font-medium">{p.provider}</TableCell>
+                    <TableCell>{p.attempts}</TableCell>
+                    <TableCell className={p.success_rate < 50 ? 'text-red-500 font-bold' : 'text-orange-500'}>
+                      {p.success_rate}%
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2"><Laptop className="w-4 h-4" /> Device Breakdown</CardTitle>
+            <CardTitle className="flex items-center gap-2"><UserX className="w-5 h-5 text-red-500" /> Struggling Users</CardTitle>
+            <CardDescription>Users who are experiencing playback failures</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="h-[250px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie data={data.devices} cx="50%" cy="50%" innerRadius={60} outerRadius={80} paddingAngle={5} dataKey="count" nameKey="os">
-                    {data.devices.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <RechartsTooltip contentStyle={{ backgroundColor: '#1f2937', border: 'none', borderRadius: '8px' }} />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-            <div className="flex justify-center gap-4 text-xs text-muted-foreground mt-2">
-              {data.devices.map((d, i) => (
-                <div key={d.os} className="flex items-center gap-1">
-                  <div className="w-2 h-2 rounded-full" style={{ backgroundColor: COLORS[i % COLORS.length] }}></div>
-                  {d.os}
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2"><Link2 className="w-4 h-4" /> Top Sign-Up Sources</CardTitle>
-            <CardDescription>Referrers creating the most accounts</CardDescription>
-          </CardHeader>
-          <CardContent>
-             <div className="space-y-4 mt-2">
-              {data.referrers.length > 0 ? data.referrers.map((ref, index) => (
-                <div key={index} className="flex items-center justify-between">
-                  <span className="text-sm font-medium">{ref.domain}</span>
-                  <span className="text-sm text-primary font-bold">{ref.count}</span>
-                </div>
-              )) : (
-                <div className="text-sm text-muted-foreground">No referrer data yet.</div>
-              )}
-            </div>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>User ID</TableHead>
+                  <TableHead>Attempts</TableHead>
+                  <TableHead>Success Rate</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {(data.deadUsers || []).map((u, i) => (
+                  <TableRow key={i}>
+                    <TableCell className="font-medium text-xs">
+                      {u.name ? `${u.name} (@${u.username || u.user.substring(0,8)})` : `${u.user.substring(0,12)}...`}
+                    </TableCell>
+                    <TableCell>{u.started}</TableCell>
+                    <TableCell className="text-red-500">{u.success_rate}%</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           </CardContent>
         </Card>
       </div>
 
-      {/* Conversion Funnel Row */}
-      <div className="grid gap-4 md:grid-cols-3">
-        <Card className="col-span-2">
-          <CardHeader>
-            <CardTitle>Sign-Up Conversion Funnel</CardTitle>
-            <CardDescription>Drop-off rates from landing page to playing a movie</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="h-[200px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={funnelData} layout="vertical" margin={{ top: 0, right: 30, left: 30, bottom: 0 }}>
-                  <XAxis type="number" hide />
-                  <YAxis dataKey="name" type="category" stroke="#888888" fontSize={12} tickLine={false} axisLine={false} width={100} />
-                  <RechartsTooltip contentStyle={{ backgroundColor: '#1f2937', border: 'none', borderRadius: '8px' }} />
-                  <Bar dataKey="value" fill="#10b981" radius={[0, 4, 4, 0]} label={{ position: 'right', fill: '#fff' }} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </CardContent>
-        </Card>
-
+      {/* Live Activity & User Engagement Row */}
+      <div className="grid gap-4 md:grid-cols-2 mt-4">
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -317,12 +342,24 @@ export const Dashboard = () => {
               {data.liveFeed.map((feedItem, index) => (
                 <div key={index} className="flex items-center justify-between border-b border-border/50 pb-4 last:border-0 last:pb-0">
                   <div className="flex items-center gap-4">
-                    <div className={`p-2 rounded-full ${feedItem.event === 'Video Played' ? 'bg-green-500/10 text-green-500' : 'bg-blue-500/10 text-blue-500'}`}>
-                      {feedItem.event === 'Video Played' ? <PlayCircle className="h-4 w-4" /> : <Activity className="h-4 w-4" />}
+                    <div className={`p-2 rounded-full ${feedItem.event === 'Playback Confirmed' || feedItem.event === 'Started Playback' ? 'bg-green-500/10 text-green-500' : 'bg-blue-500/10 text-blue-500'}`}>
+                      {feedItem.event === 'Playback Confirmed' || feedItem.event === 'Started Playback' ? <PlayCircle className="h-4 w-4" /> : <Activity className="h-4 w-4" />}
                     </div>
                     <div>
                       <p className="text-sm font-medium">{feedItem.event}</p>
-                      <p className="text-xs text-muted-foreground">User: {feedItem.distinct_id.substring(0,8)}... {feedItem.tmdb_id ? `• TMDB: ${feedItem.tmdb_id}` : ''}</p>
+                      <div className="flex items-center gap-2 mt-1">
+                        {feedItem.person_avatar ? (
+                          <img src={feedItem.person_avatar} alt="Avatar" className="w-4 h-4 rounded-full object-cover" />
+                        ) : (
+                          <div className="w-4 h-4 rounded-full bg-zinc-800 flex items-center justify-center">
+                            <UserX className="w-3 h-3 text-zinc-500" />
+                          </div>
+                        )}
+                        <p className="text-xs text-muted-foreground">
+                           {feedItem.person_name ? `${feedItem.person_name} (@${feedItem.person_username || feedItem.distinct_id.substring(0,8)})` : `User: ${feedItem.distinct_id.substring(0,8)}...`}
+                           {feedItem.tmdb_id ? ` • TMDB: ${feedItem.tmdb_id}` : ''}
+                        </p>
+                      </div>
                     </div>
                   </div>
                   <div className="text-xs text-muted-foreground">
@@ -330,6 +367,76 @@ export const Dashboard = () => {
                   </div>
                 </div>
               ))}
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <div className="flex items-center justify-between">
+              <div>
+                <CardTitle className="flex items-center gap-2"><Trophy className="w-5 h-5 text-yellow-500" /> User Engagement</CardTitle>
+                <CardDescription>All-time explorers and pageview activity</CardDescription>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="overflow-x-auto border rounded-md">
+              <Table>
+                <TableHeader>
+                  {table.getHeaderGroups().map((headerGroup) => (
+                    <TableRow key={headerGroup.id} className="hover:bg-transparent bg-muted/50">
+                      {headerGroup.headers.map((header) => (
+                        <TableHead key={header.id} className="text-xs font-medium text-muted-foreground h-10 whitespace-nowrap">
+                          {header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}
+                        </TableHead>
+                      ))}
+                    </TableRow>
+                  ))}
+                </TableHeader>
+                <TableBody>
+                  {table.getRowModel().rows.length ? (
+                    table.getRowModel().rows.map((row) => (
+                      <TableRow key={row.id} className="border-b last:border-0 hover:bg-muted/30">
+                        {row.getVisibleCells().map((cell) => (
+                          <TableCell key={cell.id} className="py-2 whitespace-nowrap">
+                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                          </TableCell>
+                        ))}
+                      </TableRow>
+                    ))
+                  ) : (
+                    <TableRow>
+                      <TableCell colSpan={columns.length} className="h-24 text-center text-muted-foreground">
+                        No explorer data found.
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+            
+            <div className="flex items-center justify-between mt-4">
+              <div className="text-sm text-muted-foreground">
+                Showing {table.getRowModel().rows.length} users
+              </div>
+              <div className="flex items-center gap-1">
+                <Button variant="outline" size="icon" className="size-8" onClick={() => table.setPageIndex(0)} disabled={!table.getCanPreviousPage()}>
+                  <ChevronsLeft className="size-4" />
+                </Button>
+                <Button variant="outline" size="icon" className="size-8" onClick={() => table.previousPage()} disabled={!table.getCanPreviousPage()}>
+                  <ChevronLeft className="size-4" />
+                </Button>
+                <span className="px-2 text-sm tabular-nums">
+                  {table.getState().pagination.pageIndex + 1} / {table.getPageCount() || 1}
+                </span>
+                <Button variant="outline" size="icon" className="size-8" onClick={() => table.nextPage()} disabled={!table.getCanNextPage()}>
+                  <ChevronRight className="size-4" />
+                </Button>
+                <Button variant="outline" size="icon" className="size-8" onClick={() => table.setPageIndex(table.getPageCount() - 1)} disabled={!table.getCanNextPage()}>
+                  <ChevronsRight className="size-4" />
+                </Button>
+              </div>
             </div>
           </CardContent>
         </Card>

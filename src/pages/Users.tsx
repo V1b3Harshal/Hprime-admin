@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
-import { Search, Ban, Unlock, LogOut, User, BarChart2, Eye, Tag, ChevronsUpDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
+import { Search, Ban, Unlock, LogOut, User, BarChart2, Eye, Tag, ChevronsUpDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Video } from 'lucide-react';
 import { GlobalLabelsModal } from '../components/GlobalLabelsModal';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table';
 import { Badge } from '../components/ui/badge';
@@ -34,7 +34,34 @@ export const Users = () => {
         api.fetch(`/v1/admin/users?limit=100${search ? `&search=${search}` : ''}`),
         api.fetch(`/v1/admin/labels`)
       ]);
-      setUsers(usersRes.data?.users || []);
+
+      const WORKER_URL = import.meta.env.VITE_WORKER_URL || 'https://behavioral-engine.v1b3-content.workers.dev';
+      const WEBHOOK_SECRET = import.meta.env.VITE_WEBHOOK_SECRET;
+      
+      let explorersMap = new Map();
+      try {
+        const res = await fetch(`${WORKER_URL}/admin/analytics/dashboard`, {
+          headers: {
+            'Authorization': `Bearer ${WEBHOOK_SECRET}`,
+            'Content-Type': 'application/json'
+          }
+        });
+        if (res.ok) {
+          const json = await res.json();
+          if (json.explorers) {
+             explorersMap = new Map(json.explorers.map((e: any) => [e.user, e.pageviews]));
+          }
+        }
+      } catch (e) {
+         console.warn("Failed to fetch posthog pageviews:", e);
+      }
+
+      const usersWithViews = (usersRes.data?.users || []).map((u: any) => ({
+        ...u,
+        pageviews: explorersMap.get(u.user_id) || 0
+      }));
+
+      setUsers(usersWithViews);
       setGlobalLabels(labelsRes.data || []);
     } catch (err) {
       console.error(err);
@@ -89,76 +116,95 @@ export const Users = () => {
     {
       accessorKey: "display_name",
       header: ({ column }) => (
-        <Button variant="ghost" className="h-auto p-0 font-medium text-xs hover:bg-transparent" onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}>
-          User <ChevronsUpDown className="ml-1 size-3" />
-        </Button>
+        <div className="flex items-center gap-1 cursor-pointer select-none hover:text-foreground text-xs font-medium" onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}>
+          User <ChevronsUpDown className="size-3 text-muted-foreground" />
+        </div>
       ),
       cell: ({ row }) => {
         const user = row.original;
         const borderColor = getAvatarBorderColor(user);
         return (
-          <div className="flex items-center gap-3">
-            <Avatar className="size-10 border-2" style={{ borderColor }}>
+          <div 
+            className="flex items-center gap-3 cursor-pointer group"
+            onClick={() => navigate('/users/' + user.user_id)}
+          >
+            <Avatar className="size-10 border-2 group-hover:opacity-80 transition-opacity" style={{ borderColor }}>
               <AvatarImage src={user.avatar} alt="Avatar" />
               <AvatarFallback><User size={20} className="text-muted-foreground" /></AvatarFallback>
             </Avatar>
-            <div className="flex flex-col">
-              <span className="font-semibold">{user.display_name || 'No Name'}</span>
-              <span className="text-sm text-muted-foreground">{user.email}</span>
+            <div className="flex flex-col text-left">
+              <span className="font-semibold group-hover:text-primary transition-colors">{user.display_name || 'No Name'}</span>
+              <span className="text-sm text-muted-foreground">@{user.username || user.user_id.split('-')[0]}</span>
             </div>
           </div>
         );
       },
     },
     {
-      accessorKey: "banned",
+      id: "status",
+      accessorFn: (row) => row.banned ? "1_Banned" : row.is_streaming ? "2_Online" : "3_Offline",
       header: ({ column }) => (
-        <Button variant="ghost" className="h-auto p-0 font-medium text-xs hover:bg-transparent" onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}>
-          Status <ChevronsUpDown className="ml-1 size-3" />
-        </Button>
+        <div className="flex items-center justify-center gap-1 cursor-pointer select-none hover:text-foreground text-xs font-medium" onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}>
+          Status <ChevronsUpDown className="size-3 text-muted-foreground" />
+        </div>
       ),
       cell: ({ row }) => {
         const user = row.original;
-        return user.banned ? (
-          <Badge variant="destructive">Banned</Badge>
-        ) : user.is_streaming ? (
-          <Badge variant="default" className="bg-emerald-500 hover:bg-emerald-600">Online</Badge>
-        ) : (
-          <Badge variant="secondary">Offline</Badge>
+        return (
+          <div className="flex justify-center">
+            {user.banned ? (
+              <Badge variant="destructive">Banned</Badge>
+            ) : user.is_streaming ? (
+              <Badge variant="default" className="bg-emerald-500 hover:bg-emerald-600">Online</Badge>
+            ) : (
+              <Badge variant="secondary">Offline</Badge>
+            )}
+          </div>
         );
       },
     },
     {
       accessorKey: "session_count",
       header: ({ column }) => (
-        <Button variant="ghost" className="h-auto p-0 font-medium text-xs hover:bg-transparent" onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}>
-          Sessions <ChevronsUpDown className="ml-1 size-3" />
-        </Button>
+        <div className="flex items-center justify-center gap-1 cursor-pointer select-none hover:text-foreground text-xs font-medium" onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}>
+          Sessions <ChevronsUpDown className="size-3 text-muted-foreground" />
+        </div>
       ),
-      cell: ({ row }) => <span>{row.original.session_count} devices</span>,
+      cell: ({ row }) => <div className="text-center">{row.original.session_count} devices</div>,
     },
     {
       accessorKey: "created_at",
       header: ({ column }) => (
-        <Button variant="ghost" className="h-auto p-0 font-medium text-xs hover:bg-transparent" onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}>
-          Joined <ChevronsUpDown className="ml-1 size-3" />
-        </Button>
+        <div className="flex items-center justify-center gap-1 cursor-pointer select-none hover:text-foreground text-xs font-medium" onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}>
+          Joined <ChevronsUpDown className="size-3 text-muted-foreground" />
+        </div>
       ),
-      cell: ({ row }) => <span>{new Date(row.original.created_at).toLocaleDateString()}</span>,
+      cell: ({ row }) => <div className="text-center">{new Date(row.original.created_at).toLocaleDateString()}</div>,
+    },
+    {
+      accessorKey: "pageviews",
+      header: ({ column }) => (
+        <div className="flex items-center justify-center gap-1 cursor-pointer select-none hover:text-foreground text-xs font-medium" onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}>
+          Pageviews (7d) <ChevronsUpDown className="size-3 text-muted-foreground" />
+        </div>
+      ),
+      cell: ({ row }) => <div className="text-center font-medium">{row.original.pageviews}</div>,
     },
     {
       id: "actions",
-      header: () => <div className="text-right">Actions</div>,
+      header: () => <div className="text-center text-xs font-medium">Actions</div>,
       cell: ({ row }) => {
         const user = row.original;
         return (
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" size="icon" onClick={() => navigate('/users/' + user.user_id)} title="View User Details">
-              <Eye size={16} />
-            </Button>
+          <div className="flex justify-center gap-2">
             <Button variant="outline" size="icon" asChild title="View PostHog Analytics">
               <a href={`https://us.posthog.com/person/${user.user_id}`} target="_blank" rel="noopener noreferrer">
                 <BarChart2 size={16} />
+              </a>
+            </Button>
+            <Button variant="outline" size="icon" asChild title="View Session Recordings">
+              <a href={`https://us.posthog.com/project/459502/person/${user.user_id}#recordings&activeTab=sessionRecordings`} target="_blank" rel="noopener noreferrer">
+                <Video size={16} />
               </a>
             </Button>
             <Button variant={user.banned ? "outline" : "destructive"} size="icon" onClick={() => toggleBan(user.user_id, user.banned)} title={user.banned ? "Unban User" : "Ban User"}>
