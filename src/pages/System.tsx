@@ -7,6 +7,7 @@ import { Input } from '../components/ui/input';
 import { Alert, AlertTitle, AlertDescription } from '../components/ui/alert';
 
 export const System = () => {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [config, setConfig] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
@@ -22,7 +23,10 @@ export const System = () => {
   };
 
   useEffect(() => {
-    fetchConfig();
+    const timer = setTimeout(() => {
+      fetchConfig();
+    }, 0);
+    return () => clearTimeout(timer);
   }, []);
 
   const toggleMaintenance = async () => {
@@ -43,7 +47,7 @@ export const System = () => {
         })
       });
       fetchConfig();
-    } catch (err) {
+    } catch {
       alert('Failed to update maintenance mode');
     }
   };

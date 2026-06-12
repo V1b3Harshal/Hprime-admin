@@ -20,10 +20,11 @@ import { Button } from './components/ui/button';
 
 const Login = () => {
   
-  const handleLogin = async (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const email = (e.target as any).email.value;
-    const password = (e.target as any).password.value;
+    const target = e.currentTarget;
+    const email = (target.elements.namedItem('email') as HTMLInputElement).value;
+    const password = (target.elements.namedItem('password') as HTMLInputElement).value;
     
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) alert(error.message);

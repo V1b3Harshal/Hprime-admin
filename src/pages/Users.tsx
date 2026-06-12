@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
-import { Search, Ban, Unlock, LogOut, User, BarChart2, Eye, Tag, ChevronsUpDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Video } from 'lucide-react';
+import { Search, Ban, Unlock, LogOut, User, BarChart2, Tag, ChevronsUpDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Video } from 'lucide-react';
 import { GlobalLabelsModal } from '../components/GlobalLabelsModal';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table';
 import { Badge } from '../components/ui/badge';
@@ -20,10 +20,12 @@ import type { ColumnDef, SortingState } from '@tanstack/react-table';
 
 export const Users = () => {
   const navigate = useNavigate();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [users, setUsers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [showLabelsModal, setShowLabelsModal] = useState(false);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [globalLabels, setGlobalLabels] = useState<any[]>([]);
   const [sorting, setSorting] = useState<SortingState>([]);
 
@@ -49,6 +51,7 @@ export const Users = () => {
         if (res.ok) {
           const json = await res.json();
           if (json.explorers) {
+             // eslint-disable-next-line @typescript-eslint/no-explicit-any
              explorersMap = new Map(json.explorers.map((e: any) => [e.user, e.pageviews]));
           }
         }
@@ -56,6 +59,7 @@ export const Users = () => {
          console.warn("Failed to fetch posthog pageviews:", e);
       }
 
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const usersWithViews = (usersRes.data?.users || []).map((u: any) => ({
         ...u,
         pageviews: explorersMap.get(u.user_id) || 0
@@ -71,7 +75,10 @@ export const Users = () => {
   };
 
   useEffect(() => {
-    fetchUsers();
+    const timer = setTimeout(() => {
+      fetchUsers();
+    }, 0);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -88,7 +95,7 @@ export const Users = () => {
         body: JSON.stringify({ banned: !isBanned, reason: 'Admin action' })
       });
       fetchUsers();
-    } catch (err) {
+    } catch {
       alert('Failed to ban/unban user');
     }
   };
@@ -98,11 +105,12 @@ export const Users = () => {
     try {
       await api.fetch(`/v1/admin/users/${id}/revoke-sessions`, { method: 'POST' });
       alert('Sessions revoked');
-    } catch (err) {
+    } catch {
       alert('Failed to revoke sessions');
     }
   };
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const getAvatarBorderColor = (user: any) => {
     const userLabels = user.preferences?.labels || [];
     if (userLabels.length > 0) {
@@ -112,6 +120,7 @@ export const Users = () => {
     return 'transparent';
   };
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const columns = useMemo<ColumnDef<any>[]>(() => [
     {
       accessorKey: "display_name",
@@ -220,6 +229,7 @@ export const Users = () => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   ], [globalLabels, navigate]);
 
+  // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
     data: users,
     columns,

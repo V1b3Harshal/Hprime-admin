@@ -1,5 +1,5 @@
 import { Eye, Activity, Users, Database } from "lucide-react";
-import { cn } from "@/lib/utils";
+
 
 function formatNumber(value: number): string {
   if (value >= 1000000) return (value / 1000000).toFixed(1) + "M";
@@ -8,7 +8,11 @@ function formatNumber(value: number): string {
 }
 
 interface StatsCardsProps {
-  stats: any;
+  stats: {
+    users?: { total?: number };
+    sessions?: { active?: number; total_sessions?: number };
+    watchHistory?: { total?: number };
+  } | null | undefined;
 }
 
 export function StatsCards({ stats }: StatsCardsProps) {

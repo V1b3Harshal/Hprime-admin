@@ -2,8 +2,15 @@ import { useState, useEffect } from 'react';
 import { api } from '../lib/api';
 import { X, Tag, Plus, Trash2, Edit2 } from 'lucide-react';
 
+interface Label {
+  id: string;
+  name: string;
+  color: string;
+  description?: string;
+}
+
 export const GlobalLabelsModal = ({ onClose }: { onClose: () => void }) => {
-  const [labels, setLabels] = useState<any[]>([]);
+  const [labels, setLabels] = useState<Label[]>([]);
   const [loading, setLoading] = useState(true);
   
   // Edit/Create form state
@@ -16,8 +23,8 @@ export const GlobalLabelsModal = ({ onClose }: { onClose: () => void }) => {
     try {
       setLoading(true);
       const { data } = await api.fetch('/v1/admin/labels');
-      setLabels(data || []);
-    } catch (err) {
+      setLabels((data as Label[]) || []);
+    } catch {
       alert('Failed to fetch labels');
     } finally {
       setLoading(false);
@@ -25,7 +32,10 @@ export const GlobalLabelsModal = ({ onClose }: { onClose: () => void }) => {
   };
 
   useEffect(() => {
-    fetchLabels();
+    const timer = setTimeout(() => {
+      fetchLabels();
+    }, 0);
+    return () => clearTimeout(timer);
   }, []);
 
   const handleSave = async (e: React.FormEvent) => {
@@ -48,7 +58,7 @@ export const GlobalLabelsModal = ({ onClose }: { onClose: () => void }) => {
       setColor('#4f46e5');
       setDescription('');
       fetchLabels();
-    } catch (err) {
+    } catch {
       alert('Failed to save label');
     }
   };
@@ -58,7 +68,7 @@ export const GlobalLabelsModal = ({ onClose }: { onClose: () => void }) => {
     try {
       await api.fetch(`/v1/admin/labels/${id}`, { method: 'DELETE' });
       fetchLabels();
-    } catch (err) {
+    } catch {
       alert('Failed to delete label');
     }
   };

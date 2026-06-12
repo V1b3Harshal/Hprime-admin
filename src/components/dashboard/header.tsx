@@ -1,6 +1,6 @@
 "use client";
 
-import { LayoutDashboard, Bell, CheckCircle2 } from "lucide-react";
+import { LayoutDashboard, Bell } from "lucide-react";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
 

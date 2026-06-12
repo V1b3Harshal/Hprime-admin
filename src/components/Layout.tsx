@@ -4,7 +4,6 @@ import { useAuth } from './AuthProvider';
 import { DashboardSidebar } from './dashboard/sidebar';
 import { DashboardHeader } from './dashboard/header';
 import { SidebarProvider } from './ui/sidebar';
-import { supabase } from '../lib/supabase';
 
 export const Layout = () => {
   const { session } = useAuth();

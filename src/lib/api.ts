@@ -14,8 +14,6 @@ export const api = {
                 if (!options.body) {
                     options.body = JSON.stringify({});
                 }
-            } else if (options.method === 'DELETE' && options.body) {
-                headers.set('Content-Type', 'application/json');
             }
         }
         

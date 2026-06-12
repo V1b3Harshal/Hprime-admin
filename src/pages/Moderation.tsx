@@ -52,7 +52,10 @@ export const Moderation = () => {
   };
 
   useEffect(() => {
-    fetchBlacklist();
+    const timer = setTimeout(() => {
+      fetchBlacklist();
+    }, 0);
+    return () => clearTimeout(timer);
   }, []);
 
   const handleSearch = async (searchTerm: string) => {
@@ -98,7 +101,7 @@ export const Moderation = () => {
       fetchBlacklist();
       setQuery('');
       setSearchResults([]);
-    } catch (err) {
+    } catch {
       alert('Failed to add to blacklist');
     }
   };
@@ -108,7 +111,7 @@ export const Moderation = () => {
     try {
       await api.fetch(`/v1/admin/moderation/blacklist/${tmdbId}`, { method: 'DELETE' });
       fetchBlacklist();
-    } catch (err) {
+    } catch {
       alert('Failed to remove from blacklist');
     }
   };

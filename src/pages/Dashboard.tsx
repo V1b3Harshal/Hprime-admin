@@ -1,8 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '../components/ui/card';
-import { Badge } from '../components/ui/badge';
-import { Activity, AlertCircle, PlayCircle, Clock, ServerOff, UserX, AlertTriangle, CheckCircle2, Trophy, Ghost, User, Eye, BarChart2, Ban, LogOut, ChevronsUpDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
+import { Activity, AlertCircle, PlayCircle, Clock, ServerOff, UserX, AlertTriangle, CheckCircle2, Trophy, User, Eye, BarChart2, Ban, LogOut, ChevronsUpDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table';
 import { Button } from '../components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '../components/ui/avatar';
@@ -38,7 +37,7 @@ export const Dashboard = () => {
         body: JSON.stringify({ banned: true, reason: 'Banned from Dashboard' })
       });
       alert('User banned successfully');
-    } catch (err) {
+    } catch {
       alert('Failed to ban user');
     }
   };
@@ -48,12 +47,12 @@ export const Dashboard = () => {
     try {
       await api.fetch(`/v1/admin/users/${id}/revoke-sessions`, { method: 'POST' });
       alert('Sessions revoked');
-    } catch (err) {
+    } catch {
       alert('Failed to revoke sessions');
     }
   };
 
-  const columns = useMemo<ColumnDef<any>[]>(() => [
+  const columns = useMemo<ColumnDef<AnalyticsData['explorers'][number]>[]>(() => [
     {
       accessorKey: "user",
       header: "User",
@@ -109,6 +108,7 @@ export const Dashboard = () => {
     },
   ], [navigate]);
 
+  // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
     data: data?.explorers || [],
     columns,
@@ -141,9 +141,9 @@ export const Dashboard = () => {
         if (json.error) throw new Error(json.error);
         
         setData(json);
-      } catch (err: any) {
+      } catch (err) {
         console.error(err);
-        setError(err.message);
+        setError(err instanceof Error ? err.message : 'An error occurred');
       } finally {
         setLoading(false);
       }
@@ -162,21 +162,13 @@ export const Dashboard = () => {
   const dashboardUrl = import.meta.env.VITE_POSTHOG_SHARED_DASHBOARD_URL;
 
   return (
-    <div className="flex flex-col gap-6 p-6 pb-20">
-      <div className="flex flex-col gap-2">
-        <h1 className="text-3xl font-bold tracking-tight">System Analytics</h1>
-        <p className="text-muted-foreground flex items-center gap-2">
-          <Badge variant="outline" className="bg-green-500/10 text-green-500 border-green-500/20">LIVE</Badge>
-          Real-time telemetry powered by PostHog
-        </p>
-      </div>
-
+    <div className="flex flex-col gap-4 p-4 lg:p-6 pb-20 w-full max-w-none">
       {/* PostHog Iframe */}
       {dashboardUrl && (
-        <div className="w-full h-[600px] mb-2">
+        <div className="w-full h-[600px] md:h-[800px] mb-2">
           <iframe
             src={dashboardUrl}
-            className="w-full h-full border-none rounded-xl shadow-sm bg-background"
+            className="w-full h-full border-none rounded-xl shadow-sm bg-background overflow-hidden"
             title="PostHog Analytics Dashboard"
             allowFullScreen
             sandbox="allow-scripts allow-same-origin allow-popups"

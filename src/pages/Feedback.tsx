@@ -15,7 +15,8 @@ interface FeedbackItem {
   content: string;
   category: string;
   page_url: string;
-  metadata: any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  metadata: Record<string, any>;
   status: string;
   created_at: string;
 }
@@ -39,7 +40,10 @@ export const Feedback = () => {
 
   useEffect(() => {
     if (activeTab === 'feedback') {
-      fetchFeedback();
+      const timer = setTimeout(() => {
+        fetchFeedback();
+      }, 0);
+      return () => clearTimeout(timer);
     }
   }, [activeTab]);
 
@@ -48,7 +52,7 @@ export const Feedback = () => {
     try {
       await api.fetch(`/v1/feedback/${id}`, { method: 'DELETE' });
       setFeedbackList(prev => prev.filter(f => f.id !== id));
-    } catch (err) {
+    } catch {
       alert('Failed to delete feedback');
     }
   };

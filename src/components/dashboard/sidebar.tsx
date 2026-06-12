@@ -1,6 +1,6 @@
 "use client";
 
-import { Link, NavLink, useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import {
   LayoutDashboard,
   Megaphone,
@@ -10,13 +10,11 @@ import {
   Wallet,
   Folder,
   Plus,
-  HelpCircle,
   Settings,
   ChevronDown,
   User,
   Search,
   Bot,
-  LineChart,
 } from "lucide-react";
 import {
   Sidebar,
@@ -24,7 +22,6 @@ import {
   SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
-  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
@@ -40,7 +37,6 @@ import {
   DropdownMenuLabel,
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 
 
 const navItems = [

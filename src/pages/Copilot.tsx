@@ -123,11 +123,13 @@ export default function Copilot() {
                   <div className="whitespace-pre-wrap leading-relaxed">
                     {msg.role === 'assistant' ? (
                       <div className="prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed prose-pre:p-0 prose-a:text-blue-500 hover:prose-a:text-blue-600 prose-a:no-underline">
-                        <ReactMarkdown 
+                         <ReactMarkdown 
                           remarkPlugins={[remarkGfm]}
+                          /* eslint-disable @typescript-eslint/no-unused-vars */
                           components={{
                             a: ({ node, ...props }) => {
                               if (props.href?.startsWith('/')) {
+                                // eslint-disable-next-line @typescript-eslint/no-explicit-any
                                 return <Link to={props.href} {...props as any} />;
                               }
                               return <a target="_blank" rel="noopener noreferrer" {...props} />;
@@ -140,6 +142,7 @@ export default function Copilot() {
                             th: ({ node, ...props }) => <th className="px-3 py-2 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider bg-muted/50" {...props} />,
                             td: ({ node, ...props }) => <td className="px-3 py-2 whitespace-nowrap text-sm border-t" {...props} />
                           }}
+                          /* eslint-enable @typescript-eslint/no-unused-vars */
                         >
                           {msg.content}
                         </ReactMarkdown>

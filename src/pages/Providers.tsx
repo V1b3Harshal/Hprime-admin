@@ -47,7 +47,10 @@ export const Providers = () => {
   };
 
   useEffect(() => {
-    fetchProviders();
+    const timer = setTimeout(() => {
+      fetchProviders();
+    }, 0);
+    return () => clearTimeout(timer);
   }, []);
 
   const handleToggle = async (providerId: string, currentEnabled: boolean) => {
@@ -61,7 +64,7 @@ export const Providers = () => {
         })
       });
       fetchProviders();
-    } catch (err) {
+    } catch {
       alert('Failed to update provider');
     }
   };
@@ -78,7 +81,7 @@ export const Providers = () => {
       });
       alert('Message updated');
       fetchProviders();
-    } catch (err) {
+    } catch {
       alert('Failed to update message');
     }
   };

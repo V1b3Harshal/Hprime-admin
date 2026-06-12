@@ -8,6 +8,18 @@ import { Button } from '../components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { Switch } from '../components/ui/switch';
 
+interface NotificationPayload {
+  title: string;
+  body: string;
+  targetAudience: 'all' | 'group' | 'user';
+  targetLabel?: string;
+  targetUserId?: string;
+  platform: 'all' | 'native' | 'web';
+  isScheduled: boolean;
+  recurring: 'none' | 'daily' | 'weekly';
+  scheduledFor?: string;
+}
+
 export const Notifications = () => {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
@@ -34,7 +46,7 @@ export const Notifications = () => {
     
     setLoading(true);
     try {
-      const payload: any = {
+      const payload: NotificationPayload = {
         title,
         body,
         targetAudience,
@@ -57,7 +69,7 @@ export const Notifications = () => {
       alert(isScheduled ? 'Notification scheduled successfully!' : 'Notification sent successfully!');
       setTitle('');
       setBody('');
-    } catch (err) {
+    } catch {
       alert('Failed to send/schedule notification');
     } finally {
       setLoading(false);
@@ -87,7 +99,7 @@ export const Notifications = () => {
                 <label className="text-sm font-medium flex items-center gap-2">
                   <Target className="h-4 w-4" /> Target Audience
                 </label>
-                <Select value={targetAudience} onValueChange={(val: any) => setTargetAudience(val)}>
+                <Select value={targetAudience} onValueChange={(val: 'all' | 'group' | 'user') => setTargetAudience(val)}>
                   <SelectTrigger>
                     <SelectValue placeholder="Select Audience" />
                   </SelectTrigger>
@@ -103,7 +115,7 @@ export const Notifications = () => {
                 <label className="text-sm font-medium flex items-center gap-2">
                   <Smartphone className="h-4 w-4" /> Platform
                 </label>
-                <Select value={platform} onValueChange={(val: any) => setPlatform(val)}>
+                <Select value={platform} onValueChange={(val: 'all' | 'native' | 'web') => setPlatform(val)}>
                   <SelectTrigger>
                     <SelectValue placeholder="Select Platform" />
                   </SelectTrigger>
@@ -194,7 +206,7 @@ export const Notifications = () => {
                   </div>
                   <div className="space-y-2">
                     <label className="text-sm font-medium">Repeat</label>
-                    <Select value={recurring} onValueChange={(val: any) => setRecurring(val)}>
+                    <Select value={recurring} onValueChange={(val: 'none' | 'daily' | 'weekly') => setRecurring(val)}>
                       <SelectTrigger>
                         <SelectValue />
                       </SelectTrigger>
