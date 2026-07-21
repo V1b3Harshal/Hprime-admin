@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import { Shield, Search, XCircle, Film, Tv, Ban } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/card';
@@ -30,11 +31,14 @@ interface SearchResult {
 }
 
 export const Moderation = () => {
+  const [searchParams] = useSearchParams();
+  const initialQuery = searchParams.get('q') || '';
+
   const [blacklist, setBlacklist] = useState<BlacklistItem[]>([]);
   const [loading, setLoading] = useState(true);
   
   // Search State
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery);
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -52,11 +56,11 @@ export const Moderation = () => {
   };
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      fetchBlacklist();
-    }, 0);
-    return () => clearTimeout(timer);
-  }, []);
+    fetchBlacklist();
+    if (initialQuery) {
+      handleSearch(initialQuery);
+    }
+  }, [initialQuery]);
 
   const handleSearch = async (searchTerm: string) => {
     if (!searchTerm.trim()) {

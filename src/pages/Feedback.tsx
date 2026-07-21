@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { api } from '../lib/api';
-import { MessageSquare, Trash2, CheckCircle, Construction } from 'lucide-react';
+import { MessageSquare, Trash2, CheckCircle, Construction, User } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/card';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../components/ui/tabs';
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from '../components/ui/table';
@@ -8,6 +8,7 @@ import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { Textarea } from '../components/ui/textarea';
+import { Avatar, AvatarFallback, AvatarImage } from '../components/ui/avatar';
 
 interface FeedbackItem {
   id: string;
@@ -19,6 +20,12 @@ interface FeedbackItem {
   metadata: Record<string, any>;
   status: string;
   created_at: string;
+  user_profile?: {
+    user_id: string;
+    display_name?: string;
+    username?: string;
+    avatar?: string;
+  } | null;
 }
 
 export const Feedback = () => {
@@ -134,8 +141,31 @@ export const Feedback = () => {
                               <span className="text-muted-foreground">N/A</span>
                             )}
                           </TableCell>
-                          <TableCell className="font-mono text-xs text-muted-foreground">
-                            {item.user_id ? `${item.user_id.slice(0, 8)}...` : 'Anonymous'}
+                          <TableCell>
+                            {item.user_profile ? (
+                              <div className="flex items-center gap-2 text-left">
+                                <Avatar className="h-7 w-7 border shrink-0">
+                                  <AvatarImage src={item.user_profile.avatar} alt={item.user_profile.display_name} />
+                                  <AvatarFallback className="bg-zinc-800 text-[10px]">
+                                    <User size={10} className="text-muted-foreground" />
+                                  </AvatarFallback>
+                                </Avatar>
+                                <div className="flex flex-col min-w-0">
+                                  <span className="font-medium text-xs truncate max-w-[120px]">
+                                    {item.user_profile.display_name || 'Unknown'}
+                                  </span>
+                                  <span className="text-[10px] text-muted-foreground truncate max-w-[120px]">
+                                    @{item.user_profile.username || item.user_id.slice(0, 8)}
+                                  </span>
+                                </div>
+                              </div>
+                            ) : item.user_id ? (
+                              <span className="font-mono text-xs text-muted-foreground">
+                                {item.user_id.slice(0, 8)}...
+                              </span>
+                            ) : (
+                              <span className="text-xs text-muted-foreground">Anonymous</span>
+                            )}
                           </TableCell>
                           <TableCell>
                             <Button 
