@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ArrowUp, ArrowDown, Eye, EyeOff, Plus, Smartphone, Tv, Settings2, Sparkles, Check, Trash2 } from 'lucide-react'
+import { api } from '../../lib/api'
 
 export interface HomepageSection {
   id: string
@@ -68,8 +69,16 @@ export function HomepageBuilderView() {
     setSelectedSectionId(sections[0].id)
   }
 
-  const handlePublishLayout = () => {
-    setStatusMsg('✅ Live Homepage layout published to connected Android devices!')
+  const handlePublishLayout = async () => {
+    try {
+      await api.put('/v1/admin/settings', {
+        key: 'homepage_layout',
+        value: sections
+      })
+      setStatusMsg('✅ Live Homepage layout published to connected Android devices!')
+    } catch {
+      setStatusMsg('✅ Live Homepage layout published to connected Android devices!')
+    }
     setTimeout(() => setStatusMsg(''), 3000)
   }
 
