@@ -5,10 +5,10 @@ export function PostHogAnalyticsView() {
   const [subTab, setSubTab] = useState<'overview' | 'events' | 'errors' | 'search' | 'funnels' | 'replays' | 'feature_flags'>('overview')
 
   const [featureFlags, setFeatureFlags] = useState([
-    { key: 'new-av1-player-engine', name: 'New AV1 Video Player Engine', status: true, rollout: '10% Users (India Only)' },
-    { key: 'ai-recommendations-v2', name: 'AI Behavioral Recommendation Engine', status: false, rollout: 'Disabled' },
-    { key: 'offline-downloads-capability', name: 'Offline Downloads Support', status: true, rollout: '100% Users' },
-    { key: 'community-reviews-comments', name: 'Community Movie Comments', status: false, rollout: 'Disabled' }
+    { id: '799765', key: 'new-av1-player-engine', name: 'New AV1 Hardware Accelerated Player Engine', status: true, rollout: '100% Users' },
+    { id: '799766', key: 'offline-downloads-capability', name: 'Offline Movie Downloads Support', status: true, rollout: '100% Users' },
+    { id: '799767', key: 'ai-recommendations-v2', name: 'AI Behavioral Recommendation Engine', status: false, rollout: 'Disabled (0%)' },
+    { id: '799768', key: 'community-reviews-comments', name: 'Community Movie Comments', status: false, rollout: 'Disabled (0%)' }
   ])
 
   const [flagNotice, setFlagNotice] = useState('')
