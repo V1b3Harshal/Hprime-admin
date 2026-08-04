@@ -38,9 +38,20 @@ export function App() {
   >('dashboard')
   
   const [healthStatus, setHealthStatus] = useState<'online' | 'offline' | 'checking'>('checking')
+  const [searchQuery, setSearchQuery] = useState('')
 
   useEffect(() => {
     checkHealth()
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+        e.preventDefault()
+        const el = document.getElementById('global-admin-search')
+        if (el) el.focus()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
   }, [])
 
   const checkHealth = async () => {
@@ -187,9 +198,12 @@ export function App() {
           <div className="relative w-80">
             <Search className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
+              id="global-admin-search"
               type="text"
               placeholder="Global Search (Ctrl + K)..."
-              className="w-full bg-[#121218] border border-white/10 rounded-xl pl-9 pr-4 py-2 text-xs text-white placeholder-zinc-500 focus:border-[#E50914] focus:outline-none transition-all"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full bg-[#121218] border border-white/10 rounded-xl pl-9 pr-4 py-2 text-xs text-white placeholder-zinc-500 focus:border-[#E50914] focus:outline-none transition-all shadow-inner"
             />
           </div>
 
