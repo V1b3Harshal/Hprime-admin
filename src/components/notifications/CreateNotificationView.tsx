@@ -448,36 +448,40 @@ export function CreateNotificationView({ onPreFill: _onPreFill }: { onPreFill?: 
           {/* Phone Speaker Notch */}
           <div className="w-24 h-4 bg-zinc-800 rounded-full mx-auto mb-2"></div>
 
-          {/* Android Notification Card */}
-          <div className="bg-[#1c1c24] border border-white/10 rounded-2xl p-4 flex flex-col gap-3 shadow-xl backdrop-blur-xl animate-in fade-in duration-300">
+          {/* Android Rich Notification Card with Poster Behind Text */}
+          <div
+            className="rounded-2xl border border-white/15 p-4 flex flex-col gap-3 shadow-2xl animate-in fade-in duration-300 relative overflow-hidden group bg-cover bg-center transition-all"
+            style={{
+              backgroundImage: imageUrl ? `url(${imageUrl})` : undefined,
+              backgroundColor: '#16161f'
+            }}
+          >
+            {/* Dark Cinematic Gradient Overlay behind text for maximum legibility */}
+            <div className="absolute inset-0 bg-gradient-to-t from-black via-black/85 to-black/60 backdrop-blur-[2px] pointer-events-none z-0"></div>
+
             {/* Notification App Header */}
-            <div className="flex items-center justify-between text-zinc-400 text-[11px]">
-              <div className="flex items-center gap-2 font-bold text-white">
-                <div className="w-5 h-5 bg-[#E50914] rounded-md flex items-center justify-center text-[10px] text-white font-black">HP</div>
-                <span>HPRIME Stream</span>
+            <div className="flex items-center justify-between text-zinc-300 text-[11px] relative z-10">
+              <div className="flex items-center gap-2 font-extrabold text-white">
+                <div className="w-5 h-5 bg-[#E50914] rounded-md flex items-center justify-center text-[10px] text-white font-black shadow-md shadow-[#E50914]/40">HP</div>
+                <span className="tracking-tight">HPRIME Stream</span>
               </div>
-              <span className="text-[10px] text-zinc-500 font-mono">now</span>
+              <span className="text-[10px] text-zinc-400 font-mono">now</span>
             </div>
 
-            {/* Notification Content */}
-            <div className="flex flex-col gap-2">
-              <h4 className="text-xs font-extrabold text-white leading-tight">
+            {/* Notification Content Text over Poster */}
+            <div className="flex flex-col gap-1.5 relative z-10 pt-1">
+              <h4 className="text-xs font-black text-white leading-snug drop-shadow-md">
                 {title || '🎬 Stranger Things (2026) ⭐ 8.7/10 is Now Streaming!'}
               </h4>
-              <p className="text-[11px] text-zinc-300 leading-snug">
+              <p className="text-[11px] text-zinc-200 leading-relaxed drop-shadow">
                 {body || 'Stream Stranger Things in 4K HDR now with zero buffering on HPRIME.'}
               </p>
-
-              {imageUrl && (
-                <div className="mt-2 rounded-xl overflow-hidden border border-white/10 shadow-lg">
-                  <img src={imageUrl} alt="Rich Banner" className="w-full h-32 object-cover" />
-                </div>
-              )}
             </div>
 
             {/* Action Buttons */}
-            <div className="pt-2 border-t border-white/5 flex justify-end items-center gap-2 text-[11px]">
-              <span className="text-xs font-extrabold text-[#E50914] hover:underline cursor-pointer flex items-center gap-1">
+            <div className="pt-2 border-t border-white/10 flex justify-between items-center text-[11px] relative z-10 mt-1">
+              <span className="text-[10px] text-zinc-400 font-mono font-medium">Capacitor Rich Media</span>
+              <span className="text-xs font-black text-[#E50914] hover:underline cursor-pointer flex items-center gap-1">
                 STREAM IN 4K NOW →
               </span>
             </div>
