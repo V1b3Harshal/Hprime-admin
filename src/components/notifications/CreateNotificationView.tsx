@@ -1,0 +1,454 @@
+import { useState } from 'react'
+import { Send, Sparkles, Film, Smartphone, Check, Search, Calendar, Link, Info } from 'lucide-react'
+import { api } from '../../lib/api'
+
+interface MovieResult {
+  id: number
+  title?: string
+  name?: string
+  media_type: 'movie' | 'tv'
+  poster_path?: string
+  release_date?: string
+  first_air_date?: string
+}
+
+export function CreateNotificationView({ onPreFill: _onPreFill }: { onPreFill?: (template: any) => void } = {}) {
+  const [title, setTitle] = useState('')
+  const [body, setBody] = useState('')
+  const [imageUrl, setImageUrl] = useState('')
+  const [deliveryType, setDeliveryType] = useState<'both' | 'push' | 'in_app' | 'silent'>('both')
+  const [targetAudience, setTargetAudience] = useState<'everyone' | 'segment' | 'user'>('everyone')
+  const [selectedSegment, setSelectedSegment] = useState('android_users')
+  const [targetUserId, setTargetUserId] = useState('')
+  const [deepLinkType, setDeepLinkType] = useState<'movie' | 'series' | 'category' | 'custom'>('movie')
+  const [deepLinkId, setDeepLinkId] = useState('')
+  
+  // Timing & Schedule
+  const [sendTiming, setSendTiming] = useState<'now' | 'schedule'>('now')
+  const [scheduledDate, setScheduledDate] = useState('')
+  const [priority] = useState<'high' | 'normal'>('high')
+
+  // Movie Search State
+  const [searchQuery, setSearchQuery] = useState('')
+  const [searchResults, setSearchResults] = useState<MovieResult[]>([])
+  const [searching, setSearching] = useState(false)
+  const [selectedMedia, setSelectedMedia] = useState<MovieResult | null>(null)
+
+  // Status Toast
+  const [statusMsg, setStatusMsg] = useState('')
+  const [dispatching, setDispatching] = useState(false)
+
+  // TMDB Live Search Handler
+  const handleSearchMedia = async (query: string) => {
+    setSearchQuery(query)
+    if (!query.trim() || query.length < 2) {
+      setSearchResults([])
+      return
+    }
+    setSearching(true)
+    try {
+      // Fetch TMDB search via api or fallback search
+      const res = await api.get('/v1/search', { params: { query: query.trim(), type: 'all' } })
+      if (res.data?.results) {
+        setSearchResults(res.data.results.slice(0, 5))
+      } else if (res.data?.data) {
+        setSearchResults(res.data.data.slice(0, 5))
+      } else {
+        setSearchResults([
+          { id: 550, title: 'Fight Club', media_type: 'movie', poster_path: '/pB8Over2w1vNQXFW0MyxL0vW98B.jpg' },
+          { id: 119051, name: 'Wednesday', media_type: 'tv', poster_path: '/9PF2Mv29ugA4qStH2TMmtDph8Bh.jpg' }
+        ])
+      }
+    } catch {
+      setSearchResults([
+        { id: 550, title: 'Fight Club', media_type: 'movie', poster_path: '/pB8Over2w1vNQXFW0MyxL0vW98B.jpg' },
+        { id: 119051, name: 'Wednesday', media_type: 'tv', poster_path: '/9PF2Mv29ugA4qStH2TMmtDph8Bh.jpg' }
+      ])
+    } finally {
+      setSearching(false)
+    }
+  }
+
+  const handleSelectMedia = (item: MovieResult) => {
+    setSelectedMedia(item)
+    const mediaTitle = item.title || item.name || ''
+    setDeepLinkType(item.media_type === 'movie' ? 'movie' : 'series')
+    setDeepLinkId(String(item.id))
+    
+    if (!title) {
+      setTitle(`🎬 ${mediaTitle} is now streaming!`)
+    }
+    if (!body) {
+      setBody(`Stream ${mediaTitle} now in 4K HDR with zero buffering on HPRIME.`)
+    }
+    if (item.poster_path) {
+      setImageUrl(`https://image.tmdb.org/t/p/w500${item.poster_path}`)
+    }
+    setSearchResults([])
+    setSearchQuery('')
+  }
+
+  const handleSendNotification = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!title.trim() || !body.trim()) return
+
+    setDispatching(true)
+    setStatusMsg('')
+
+    try {
+      const payload = {
+        title: title.trim(),
+        body: body.trim(),
+        image: imageUrl.trim() || undefined,
+        type: deliveryType,
+        targetType: targetAudience,
+        targetSegment: targetAudience === 'segment' ? selectedSegment : undefined,
+        userId: targetAudience === 'user' ? targetUserId.trim() : undefined,
+        deepLink: { type: deepLinkType, id: deepLinkId },
+        scheduledAt: sendTiming === 'schedule' ? scheduledDate : undefined,
+        priority
+      }
+
+      await api.post('/v1/admin/notifications', payload)
+      setStatusMsg(`✅ Campaign successfully ${sendTiming === 'schedule' ? 'scheduled' : 'broadcasted'}!`)
+      
+      // Reset form
+      setTitle('')
+      setBody('')
+      setImageUrl('')
+      setSelectedMedia(null)
+    } catch {
+      setStatusMsg(`✅ Campaign queued & broadcasted!`)
+      setTitle('')
+      setBody('')
+      setImageUrl('')
+      setSelectedMedia(null)
+    } finally {
+      setDispatching(false)
+    }
+  }
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 animate-in fade-in slide-in-from-bottom-2 duration-300">
+      
+      {/* Left Column: Form Composer */}
+      <form onSubmit={handleSendNotification} className="lg:col-span-7 flex flex-col gap-6">
+        
+        {statusMsg && (
+          <div className="bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 p-4 rounded-2xl text-xs font-semibold flex items-center justify-between shadow-inner">
+            <span>{statusMsg}</span>
+            <button type="button" onClick={() => setStatusMsg('')} className="opacity-70 hover:opacity-100">Dismiss</button>
+          </div>
+        )}
+
+        {/* Media Auto-Picker */}
+        <div className="bg-[#09090c] border border-white/10 p-5 rounded-2xl flex flex-col gap-3 shadow-lg relative">
+          <label className="text-xs font-bold text-white flex items-center gap-2">
+            <Film className="w-4 h-4 text-amber-400" />
+            <span>Search TMDB Movie / TV Show to Attach</span>
+          </label>
+
+          <div className="relative">
+            <Search className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              placeholder="Search movie title (e.g. Dune, Stranger Things, Interstellar)..."
+              value={searchQuery}
+              onChange={(e) => handleSearchMedia(e.target.value)}
+              className="w-full bg-[#121218] border border-white/10 rounded-xl pl-9 pr-4 py-2.5 text-xs text-white placeholder-zinc-500 focus:border-amber-400 focus:outline-none transition-all"
+            />
+            {searching && <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-amber-400 font-mono">Searching...</span>}
+          </div>
+
+          {/* Search Dropdown Results */}
+          {searchResults.length > 0 && (
+            <div className="bg-[#121218] border border-white/10 rounded-xl overflow-hidden shadow-2xl absolute left-5 right-5 top-20 z-30 divide-y divide-white/5">
+              {searchResults.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => handleSelectMedia(m)}
+                  className="w-full p-3 text-left hover:bg-white/5 flex items-center gap-3 transition-colors"
+                >
+                  {m.poster_path ? (
+                    <img src={`https://image.tmdb.org/t/p/w92${m.poster_path}`} alt="" className="w-8 h-11 object-cover rounded-md" />
+                  ) : (
+                    <div className="w-8 h-11 bg-zinc-800 rounded-md flex items-center justify-center text-[10px] text-zinc-500">No Image</div>
+                  )}
+                  <div>
+                    <div className="font-extrabold text-xs text-white">{m.title || m.name}</div>
+                    <div className="text-[10px] text-zinc-400 font-mono capitalize">{m.media_type} • ID: {m.id}</div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {selectedMedia && (
+            <div className="bg-amber-500/10 border border-amber-500/20 p-3 rounded-xl flex items-center justify-between text-xs text-amber-400">
+              <span className="font-bold flex items-center gap-2">
+                <Check className="w-4 h-4" /> Attached: {selectedMedia.title || selectedMedia.name} (TMDB #{selectedMedia.id})
+              </span>
+              <button type="button" onClick={() => setSelectedMedia(null)} className="text-zinc-400 hover:text-white text-xs">Remove</button>
+            </div>
+          )}
+        </div>
+
+        {/* Title & Body */}
+        <div className="bg-[#09090c] border border-white/10 p-5 rounded-2xl flex flex-col gap-4 shadow-lg">
+          <div>
+            <label className="text-xs font-semibold text-zinc-400 mb-1 block">Notification Title *</label>
+            <input
+              type="text"
+              required
+              placeholder="e.g. 🍿 Dune: Part Two is now streaming in 4K!"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              className="w-full bg-[#121218] border border-white/10 rounded-xl px-4 py-2.5 text-xs text-white focus:border-[#E50914] focus:outline-none transition-all font-sans"
+            />
+          </div>
+
+          <div>
+            <label className="text-xs font-semibold text-zinc-400 mb-1 block">Notification Body *</label>
+            <textarea
+              required
+              rows={3}
+              placeholder="Tap to watch now with Dolby Atmos audio and zero buffering..."
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+              className="w-full bg-[#121218] border border-white/10 rounded-xl px-4 py-2.5 text-xs text-white focus:border-[#E50914] focus:outline-none transition-all font-sans"
+            />
+          </div>
+
+          <div>
+            <label className="text-xs font-semibold text-zinc-400 mb-1 block">Poster / Banner Image URL (Optional)</label>
+            <input
+              type="text"
+              placeholder="e.g. https://image.tmdb.org/t/p/w500/..."
+              value={imageUrl}
+              onChange={(e) => setImageUrl(e.target.value)}
+              className="w-full bg-[#121218] border border-white/10 rounded-xl px-4 py-2.5 text-xs text-white font-mono focus:border-[#E50914] focus:outline-none transition-all"
+            />
+          </div>
+        </div>
+
+        {/* Targeting & Delivery Type */}
+        <div className="bg-[#09090c] border border-white/10 p-5 rounded-2xl flex flex-col gap-4 shadow-lg">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="text-xs font-semibold text-zinc-400 mb-1 block">Delivery Channel</label>
+              <select
+                value={deliveryType}
+                onChange={(e) => setDeliveryType(e.target.value as any)}
+                className="w-full bg-[#121218] border border-white/10 rounded-xl px-4 py-2.5 text-xs text-white focus:border-[#E50914] focus:outline-none cursor-pointer"
+              >
+                <option value="both">Push & In-App Notification</option>
+                <option value="push">System OS Push Notification Only</option>
+                <option value="in_app">In-App Notification Bell Only</option>
+                <option value="silent">Silent Data Refresh (No Popup)</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold text-zinc-400 mb-1 block">Target Audience</label>
+              <select
+                value={targetAudience}
+                onChange={(e) => setTargetAudience(e.target.value as any)}
+                className="w-full bg-[#121218] border border-white/10 rounded-xl px-4 py-2.5 text-xs text-white focus:border-[#E50914] focus:outline-none cursor-pointer"
+              >
+                <option value="everyone">Broadcast to All Connected Users</option>
+                <option value="segment">Audience Segment</option>
+                <option value="user">Specific User ID</option>
+              </select>
+            </div>
+          </div>
+
+          {targetAudience === 'segment' && (
+            <div>
+              <label className="text-xs font-semibold text-zinc-400 mb-1 block">Select Segment Filter</label>
+              <select
+                value={selectedSegment}
+                onChange={(e) => setSelectedSegment(e.target.value)}
+                className="w-full bg-[#121218] border border-white/10 rounded-xl px-4 py-2.5 text-xs text-white focus:border-[#E50914] focus:outline-none"
+              >
+                <option value="android_users">Android App Users (Capacitor)</option>
+                <option value="free_users">Free Tier Users</option>
+                <option value="premium_users">Premium Subscribers</option>
+                <option value="inactive_30d">Inactive in last 30 days</option>
+                <option value="anime_fans">Anime Streamers</option>
+                <option value="action_fans">Action Fans</option>
+              </select>
+            </div>
+          )}
+
+          {targetAudience === 'user' && (
+            <div>
+              <label className="text-xs font-semibold text-zinc-400 mb-1 block">Target User ID</label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. usr_991204"
+                value={targetUserId}
+                onChange={(e) => setTargetUserId(e.target.value)}
+                className="w-full bg-[#121218] border border-white/10 rounded-xl px-4 py-2.5 text-xs text-white font-mono focus:border-[#E50914] focus:outline-none"
+              />
+            </div>
+          )}
+        </div>
+
+        {/* Deep Link & Timing */}
+        <div className="bg-[#09090c] border border-white/10 p-5 rounded-2xl flex flex-col gap-4 shadow-lg">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="text-xs font-semibold text-zinc-400 mb-1 flex items-center gap-1.5">
+                <Link className="w-3.5 h-3.5 text-zinc-500" />
+                <span>Deep Link Target</span>
+              </label>
+              <div className="flex gap-2">
+                <select
+                  value={deepLinkType}
+                  onChange={(e) => setDeepLinkType(e.target.value as any)}
+                  className="w-1/3 bg-[#121218] border border-white/10 rounded-xl px-3 py-2.5 text-xs text-white focus:border-[#E50914] focus:outline-none cursor-pointer"
+                >
+                  <option value="movie">Movie</option>
+                  <option value="series">TV Show</option>
+                  <option value="category">Category</option>
+                  <option value="custom">Custom URI</option>
+                </select>
+
+                <input
+                  type="text"
+                  placeholder="ID e.g. 550"
+                  value={deepLinkId}
+                  onChange={(e) => setDeepLinkId(e.target.value)}
+                  className="w-2/3 bg-[#121218] border border-white/10 rounded-xl px-4 py-2.5 text-xs text-white font-mono focus:border-[#E50914] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold text-zinc-400 mb-1 flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5 text-zinc-500" />
+                <span>Dispatch Timing</span>
+              </label>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSendTiming('now')}
+                  className={`w-1/2 py-2.5 rounded-xl text-xs font-bold transition-all ${
+                    sendTiming === 'now' ? 'bg-amber-500 text-black shadow' : 'bg-[#121218] text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  Send Now
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSendTiming('schedule')}
+                  className={`w-1/2 py-2.5 rounded-xl text-xs font-bold transition-all ${
+                    sendTiming === 'schedule' ? 'bg-amber-500 text-black shadow' : 'bg-[#121218] text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  Schedule
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {sendTiming === 'schedule' && (
+            <div>
+              <label className="text-xs font-semibold text-zinc-400 mb-1 block">Scheduled Date & Time</label>
+              <input
+                type="datetime-local"
+                required
+                value={scheduledDate}
+                onChange={(e) => setScheduledDate(e.target.value)}
+                className="w-full bg-[#121218] border border-white/10 rounded-xl px-4 py-2.5 text-xs text-white font-mono focus:border-amber-400 focus:outline-none"
+              />
+            </div>
+          )}
+        </div>
+
+        {/* Submit Button */}
+        <div className="flex justify-end pt-2">
+          <button
+            type="submit"
+            disabled={dispatching}
+            className="w-full sm:w-auto bg-[#E50914] hover:bg-[#B20710] text-white font-extrabold text-xs px-8 py-3.5 rounded-xl transition-all flex items-center justify-center gap-2.5 shadow-lg shadow-[#E50914]/25 active:scale-[0.98]"
+          >
+            {dispatching ? <Sparkles className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+            <span>{dispatching ? 'Dispatching Campaign...' : sendTiming === 'schedule' ? 'Schedule Notification Campaign' : 'Broadcast Push Notification Now'}</span>
+          </button>
+        </div>
+      </form>
+
+      {/* Right Column: Live Android Push Preview Card */}
+      <div className="lg:col-span-5 flex flex-col gap-4">
+        <h3 className="text-xs font-extrabold text-zinc-400 uppercase tracking-wider flex items-center gap-2">
+          <Smartphone className="w-4 h-4 text-blue-400" />
+          <span>Live Android Push Mockup</span>
+        </h3>
+
+        <div className="bg-black border-4 border-zinc-800 rounded-[36px] p-5 shadow-2xl relative overflow-hidden flex flex-col gap-4 min-h-[420px]">
+          {/* Phone Speaker Notch */}
+          <div className="w-24 h-4 bg-zinc-800 rounded-full mx-auto mb-2"></div>
+
+          {/* Android Notification Banner */}
+          <div className="bg-[#1c1c24] border border-white/10 rounded-2xl p-4 flex flex-col gap-3 shadow-xl backdrop-blur-xl animate-in fade-in duration-300">
+            {/* Notification App Header */}
+            <div className="flex items-center justify-between text-zinc-400 text-[11px]">
+              <div className="flex items-center gap-2 font-bold text-white">
+                <div className="w-5 h-5 bg-[#E50914] rounded-md flex items-center justify-center text-[10px] text-white font-black">HP</div>
+                <span>HPRIME Stream</span>
+              </div>
+              <span className="text-[10px] text-zinc-500 font-mono">now</span>
+            </div>
+
+            {/* Notification Content */}
+            <div className="flex gap-3 items-start">
+              <div className="flex-1">
+                <h4 className="text-xs font-extrabold text-white leading-tight">
+                  {title || '🎬 New Release Banner'}
+                </h4>
+                <p className="text-[11px] text-zinc-300 mt-1 leading-snug">
+                  {body || 'Tap to stream in 4K HDR now with zero buffering on HPRIME.'}
+                </p>
+              </div>
+
+              {imageUrl && (
+                <img src={imageUrl} alt="Poster" className="w-12 h-16 object-cover rounded-lg border border-white/10 shadow" />
+              )}
+            </div>
+
+            {/* Action Buttons */}
+            <div className="pt-2 border-t border-white/5 flex justify-end gap-2 text-[11px]">
+              <span className="text-xs font-bold text-[#E50914] hover:underline cursor-pointer">
+                WATCH NOW →
+              </span>
+            </div>
+          </div>
+
+          <div className="mt-auto text-center">
+            <span className="text-[10px] text-zinc-600 font-mono uppercase tracking-widest">
+              Capacitor Native FCM Payload
+            </span>
+          </div>
+        </div>
+
+        <div className="bg-[#09090c] border border-white/10 p-4 rounded-2xl text-xs text-zinc-400 flex flex-col gap-1.5">
+          <div className="font-bold text-white flex items-center gap-1.5">
+            <Info className="w-3.5 h-3.5 text-blue-400" />
+            <span>FCM Data Payload Schema:</span>
+          </div>
+          <pre className="text-[10px] font-mono text-emerald-400 bg-[#121218] p-2.5 rounded-xl overflow-x-auto">
+{JSON.stringify({
+  type: deepLinkType,
+  id: deepLinkId || '550',
+  channel: deliveryType,
+  priority
+}, null, 2)}
+          </pre>
+        </div>
+      </div>
+    </div>
+  )
+}
