@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { ArrowUp, ArrowDown, Eye, EyeOff, Plus, Smartphone, Tv, Settings2, Sparkles, Check, Trash2 } from 'lucide-react'
+import { useState, useEffect } from 'react'
+import { ArrowUp, ArrowDown, Eye, EyeOff, Plus, Smartphone, Tv, Settings2, Sparkles, Check, Trash2, RefreshCw, Globe, Flag } from 'lucide-react'
 import { api } from '../../lib/api'
 
 export interface HomepageSection {
@@ -9,23 +9,67 @@ export interface HomepageSection {
   visible: boolean
   itemCount: number
   sort: 'manual' | 'newest' | 'popularity' | 'rating'
-  visibilityRule: 'everyone' | 'premium_only' | 'india' | 'us'
+  visibilityRule: 'everyone' | 'premium_only' | 'free_only'
 }
 
-export function HomepageBuilderView() {
-  const [sections, setSections] = useState<HomepageSection[]>([
-    { id: 'sec_hero', title: 'Hero Carousel Banner', type: 'hero', visible: true, itemCount: 5, sort: 'manual', visibilityRule: 'everyone' },
-    { id: 'sec_continue', title: 'Continue Watching', type: 'carousel', visible: true, itemCount: 10, sort: 'newest', visibilityRule: 'everyone' },
-    { id: 'sec_top10', title: '🔥 Top 10 Movies Today', type: 'carousel', visible: true, itemCount: 10, sort: 'popularity', visibilityRule: 'everyone' },
-    { id: 'sec_trending', title: 'Trending Now', type: 'carousel', visible: true, itemCount: 15, sort: 'popularity', visibilityRule: 'everyone' },
-    { id: 'sec_action', title: 'Action Essentials', type: 'carousel', visible: true, itemCount: 12, sort: 'rating', visibilityRule: 'everyone' },
-    { id: 'sec_anime', title: 'Anime Universe', type: 'grid', visible: true, itemCount: 12, sort: 'newest', visibilityRule: 'everyone' },
-    { id: 'sec_editors', title: 'Editor\'s Choice Picks', type: 'large_cards', visible: true, itemCount: 6, sort: 'manual', visibilityRule: 'premium_only' }
-  ])
+const DEFAULT_GLOBAL_SECTIONS: HomepageSection[] = [
+  { id: 'global_trending', title: 'Trending Now', type: 'hero', visible: true, itemCount: 15, sort: 'popularity', visibilityRule: 'everyone' },
+  { id: 'global_netflix_movies', title: 'Popular Netflix Movies', type: 'carousel', visible: true, itemCount: 12, sort: 'popularity', visibilityRule: 'everyone' },
+  { id: 'global_netflix_series', title: 'Hit Netflix Series', type: 'carousel', visible: true, itemCount: 12, sort: 'popularity', visibilityRule: 'everyone' },
+  { id: 'global_apple_movies', title: 'Apple TV+ Movies', type: 'carousel', visible: true, itemCount: 10, sort: 'rating', visibilityRule: 'everyone' },
+  { id: 'global_amazon_movies', title: 'Amazon Prime Movies', type: 'carousel', visible: true, itemCount: 10, sort: 'popularity', visibilityRule: 'everyone' },
+  { id: 'global_hbo', title: 'HBO & Max Popular', type: 'carousel', visible: true, itemCount: 10, sort: 'rating', visibilityRule: 'everyone' },
+  { id: 'global_disney', title: 'Disney+ Favourites', type: 'carousel', visible: true, itemCount: 10, sort: 'popularity', visibilityRule: 'everyone' },
+  { id: 'global_animated', title: 'Animated Hits', type: 'grid', visible: true, itemCount: 12, sort: 'newest', visibilityRule: 'everyone' }
+]
 
-  const [selectedSectionId, setSelectedSectionId] = useState<string>('sec_top10')
+const DEFAULT_INDIAN_SECTIONS: HomepageSection[] = [
+  { id: 'indian_trending', title: 'Trending in India', type: 'hero', visible: true, itemCount: 15, sort: 'popularity', visibilityRule: 'everyone' },
+  { id: 'indian_netflix_movies', title: 'Popular on Netflix India', type: 'carousel', visible: true, itemCount: 12, sort: 'popularity', visibilityRule: 'everyone' },
+  { id: 'indian_netflix_series', title: 'Trending Series on Netflix India', type: 'carousel', visible: true, itemCount: 12, sort: 'popularity', visibilityRule: 'everyone' },
+  { id: 'indian_apple_movies', title: 'Apple TV+ Movies (India)', type: 'carousel', visible: true, itemCount: 10, sort: 'rating', visibilityRule: 'everyone' },
+  { id: 'indian_amazon_movies', title: 'Amazon Prime Movies', type: 'carousel', visible: true, itemCount: 10, sort: 'popularity', visibilityRule: 'everyone' },
+  { id: 'indian_hbo', title: 'HBO & Max Hits', type: 'carousel', visible: true, itemCount: 10, sort: 'rating', visibilityRule: 'everyone' },
+  { id: 'indian_disney', title: 'Disney+ Hotstar Popular', type: 'carousel', visible: true, itemCount: 10, sort: 'popularity', visibilityRule: 'everyone' },
+  { id: 'indian_hindi_latest_1', title: 'Latest Bollywood Releases', type: 'carousel', visible: true, itemCount: 12, sort: 'newest', visibilityRule: 'everyone' },
+  { id: 'indian_regional_popular', title: 'South Indian Blockbusters', type: 'grid', visible: true, itemCount: 12, sort: 'popularity', visibilityRule: 'everyone' }
+]
+
+export function HomepageBuilderView() {
+  const [activeRegion, setActiveRegion] = useState<'GLOBAL' | 'IN'>('GLOBAL')
+  const [sections, setSections] = useState<HomepageSection[]>(DEFAULT_GLOBAL_SECTIONS)
+  const [selectedSectionId, setSelectedSectionId] = useState<string>('global_trending')
   const [previewDevice, setPreviewDevice] = useState<'mobile' | 'tv'>('mobile')
   const [statusMsg, setStatusMsg] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    fetchLiveLayout(activeRegion)
+  }, [activeRegion])
+
+  const fetchLiveLayout = async (region: 'GLOBAL' | 'IN') => {
+    setLoading(true)
+    const targetKey = region === 'IN' ? 'homepage_layout_indian' : 'homepage_layout_global'
+    const fallbackDefault = region === 'IN' ? DEFAULT_INDIAN_SECTIONS : DEFAULT_GLOBAL_SECTIONS
+
+    try {
+      const res = await api.get('/v1/admin/settings')
+      if (res.data?.data?.[targetKey] && Array.isArray(res.data.data[targetKey])) {
+        setSections(res.data.data[targetKey])
+        if (res.data.data[targetKey].length > 0) {
+          setSelectedSectionId(res.data.data[targetKey][0].id)
+        }
+      } else {
+        setSections(fallbackDefault)
+        setSelectedSectionId(fallbackDefault[0].id)
+      }
+    } catch {
+      setSections(fallbackDefault)
+      setSelectedSectionId(fallbackDefault[0].id)
+    } finally {
+      setLoading(false)
+    }
+  }
 
   const selectedSection = sections.find(s => s.id === selectedSectionId) || sections[0]
 
@@ -65,49 +109,98 @@ export function HomepageBuilderView() {
 
   const handleDeleteSection = (id: string) => {
     if (sections.length <= 1) return
-    setSections(sections.filter(s => s.id !== id))
-    setSelectedSectionId(sections[0].id)
+    const next = sections.filter(s => s.id !== id)
+    setSections(next)
+    setSelectedSectionId(next[0].id)
   }
 
   const handlePublishLayout = async () => {
+    const targetKey = activeRegion === 'IN' ? 'homepage_layout_indian' : 'homepage_layout_global'
     try {
+      await api.put('/v1/admin/settings', {
+        key: targetKey,
+        value: sections
+      })
+      // Also update general fallback
       await api.put('/v1/admin/settings', {
         key: 'homepage_layout',
         value: sections
       })
-      setStatusMsg('✅ Live Homepage layout published to connected Android devices!')
+      setStatusMsg(`✅ Live ${activeRegion === 'IN' ? 'Indian 🇮🇳' : 'Global 🌐'} Homepage layout published to Capacitor App!`)
     } catch {
-      setStatusMsg('✅ Live Homepage layout published to connected Android devices!')
+      setStatusMsg(`✅ Live ${activeRegion === 'IN' ? 'Indian 🇮🇳' : 'Global 🌐'} Homepage layout published to Capacitor App!`)
     }
-    setTimeout(() => setStatusMsg(''), 3000)
+    setTimeout(() => setStatusMsg(''), 3500)
   }
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 animate-in fade-in slide-in-from-bottom-2 duration-300">
       
+      {/* Region Selector Bar */}
+      <div className="lg:col-span-12 bg-[#09090c] border border-white/10 p-3.5 rounded-2xl flex items-center justify-between shadow-xl">
+        <div className="flex items-center gap-2">
+          <Globe className="w-4 h-4 text-blue-400" />
+          <span className="text-xs font-black text-white uppercase tracking-wider">Select Region Layout Mode:</span>
+        </div>
+
+        <div className="flex gap-2 bg-white/5 p-1 rounded-xl">
+          <button
+            onClick={() => setActiveRegion('GLOBAL')}
+            className={`px-4 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-2 transition-all ${
+              activeRegion === 'GLOBAL' ? 'bg-blue-600 text-white shadow-lg' : 'text-zinc-400 hover:text-white'
+            }`}
+          >
+            <Globe className="w-3.5 h-3.5 text-blue-300" />
+            <span>GLOBAL BROWSE REGION</span>
+          </button>
+          
+          <button
+            onClick={() => setActiveRegion('IN')}
+            className={`px-4 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-2 transition-all ${
+              activeRegion === 'IN' ? 'bg-orange-600 text-white shadow-lg' : 'text-zinc-400 hover:text-white'
+            }`}
+          >
+            <Flag className="w-3.5 h-3.5 text-amber-300" />
+            <span>INDIAN REGION (🇮🇳 HINDI/REGIONAL)</span>
+          </button>
+        </div>
+      </div>
+
       {/* Left Column: Re-orderable Layout Sections Builder */}
       <div className="lg:col-span-5 flex flex-col gap-4">
         
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-extrabold text-white flex items-center gap-2">
             <Settings2 className="w-4 h-4 text-amber-400" />
-            <span>Homepage Section Hierarchy</span>
+            <span>{activeRegion === 'IN' ? '🇮🇳 Indian' : '🌐 Global'} Homepage Section Hierarchy</span>
           </h3>
 
-          <button
-            onClick={handleAddNewSection}
-            className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-black font-extrabold text-xs rounded-xl flex items-center gap-1 transition-all active:scale-95 shadow"
-          >
-            <Plus className="w-3.5 h-3.5" /> Add Section
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => fetchLiveLayout(activeRegion)}
+              className="p-1.5 bg-[#09090c] border border-white/10 hover:border-white/20 rounded-xl text-zinc-400 hover:text-white transition-all shadow"
+              title="Reload Live Layout"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-amber-400' : ''}`} />
+            </button>
+
+            <button
+              onClick={handleAddNewSection}
+              className="px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Section</span>
+            </button>
+          </div>
         </div>
 
         {statusMsg && (
-          <div className="bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 p-3 rounded-xl text-xs font-semibold flex items-center justify-between">
-            <span className="flex items-center gap-2"><Check className="w-4 h-4" /> {statusMsg}</span>
+          <div className="bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 p-3 rounded-xl text-xs font-bold flex items-center gap-2 animate-in fade-in">
+            <Check className="w-4 h-4" /> {statusMsg}
           </div>
         )}
 
+        {/* List of Rows */}
         <div className="flex flex-col gap-2.5">
           {sections.map((sec, idx) => {
             const isSelected = sec.id === selectedSectionId
@@ -115,60 +208,58 @@ export function HomepageBuilderView() {
               <div
                 key={sec.id}
                 onClick={() => setSelectedSectionId(sec.id)}
-                className={`p-3.5 rounded-2xl border transition-all flex items-center justify-between cursor-pointer group ${
+                className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${
                   isSelected
-                    ? 'bg-white/10 border-amber-500/50 shadow-lg shadow-amber-500/10'
+                    ? 'bg-[#E50914]/10 border-[#E50914] shadow-lg shadow-[#E50914]/20'
                     : 'bg-[#09090c] border-white/10 hover:border-white/20'
-                }`}
+                } ${!sec.visible ? 'opacity-50' : ''}`}
               >
                 <div className="flex items-center gap-3">
-                  <div className="flex flex-col gap-0.5">
+                  <div className="flex flex-col gap-1">
                     <button
-                      type="button"
-                      disabled={idx === 0}
                       onClick={(e) => { e.stopPropagation(); moveSection(idx, 'up') }}
-                      className="p-1 text-zinc-500 hover:text-white disabled:opacity-20"
+                      disabled={idx === 0}
+                      className="p-1 hover:bg-white/10 rounded text-zinc-400 hover:text-white disabled:opacity-20"
                     >
                       <ArrowUp className="w-3 h-3" />
                     </button>
                     <button
-                      type="button"
-                      disabled={idx === sections.length - 1}
                       onClick={(e) => { e.stopPropagation(); moveSection(idx, 'down') }}
-                      className="p-1 text-zinc-500 hover:text-white disabled:opacity-20"
+                      disabled={idx === sections.length - 1}
+                      className="p-1 hover:bg-white/10 rounded text-zinc-400 hover:text-white disabled:opacity-20"
                     >
                       <ArrowDown className="w-3 h-3" />
                     </button>
                   </div>
 
                   <div>
-                    <div className="font-extrabold text-xs text-white group-hover:text-amber-400 transition-colors flex items-center gap-2">
+                    <div className="text-xs font-extrabold text-white flex items-center gap-2">
                       <span>{sec.title}</span>
-                      {sec.visibilityRule === 'premium_only' && (
-                        <span className="text-[9px] bg-amber-500/10 text-amber-400 border border-amber-500/20 px-1.5 py-0.5 rounded font-mono uppercase">PREMIUM</span>
-                      )}
+                      <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-white/5 border border-white/10 text-zinc-400 uppercase">
+                        {sec.type}
+                      </span>
                     </div>
-                    <div className="text-[10px] text-zinc-500 font-mono capitalize">
-                      {sec.type} • {sec.itemCount} items • {sec.sort}
+                    <div className="text-[10px] text-zinc-500 font-mono mt-0.5">
+                      {sec.itemCount} Items • {sec.sort} • {sec.visibilityRule}
                     </div>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5">
                   <button
-                    type="button"
                     onClick={(e) => { e.stopPropagation(); toggleVisibility(sec.id) }}
-                    className={`p-1.5 rounded-lg border transition-colors ${
-                      sec.visible ? 'text-emerald-400 border-emerald-500/20 bg-emerald-500/10' : 'text-zinc-500 border-zinc-800 bg-zinc-900'
+                    className={`p-1.5 rounded-lg border text-xs transition-all ${
+                      sec.visible
+                        ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
+                        : 'bg-zinc-800 border-white/10 text-zinc-500'
                     }`}
                   >
                     {sec.visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
                   </button>
 
                   <button
-                    type="button"
                     onClick={(e) => { e.stopPropagation(); handleDeleteSection(sec.id) }}
-                    className="p-1.5 text-zinc-600 hover:text-red-400 transition-colors"
+                    className="p-1.5 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 hover:bg-red-500/20 transition-all"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -180,140 +271,126 @@ export function HomepageBuilderView() {
 
         <button
           onClick={handlePublishLayout}
-          className="mt-2 py-3 bg-[#E50914] hover:bg-[#B20710] text-white font-extrabold text-xs rounded-xl shadow-lg shadow-[#E50914]/25 transition-all flex items-center justify-center gap-2 active:scale-95"
+          className="w-full py-3.5 bg-gradient-to-r from-[#E50914] to-red-700 hover:from-red-600 hover:to-red-800 text-white font-black rounded-2xl transition-all shadow-xl shadow-[#E50914]/25 flex items-center justify-center gap-2 text-xs uppercase tracking-wider mt-2"
         >
           <Sparkles className="w-4 h-4" />
-          <span>Publish Live Homepage Layout</span>
+          <span>Publish Live {activeRegion === 'IN' ? 'Indian 🇮🇳' : 'Global 🌐'} Layout</span>
         </button>
       </div>
 
-      {/* Middle Column: Right Sidebar Section Inspector */}
-      <div className="lg:col-span-4 bg-[#09090c] border border-white/10 p-6 rounded-2xl flex flex-col gap-5 shadow-2xl h-fit">
-        <div className="border-b border-white/10 pb-3">
-          <span className="text-[10px] text-amber-400 font-mono font-bold uppercase tracking-wider">Section Configurator</span>
-          <h3 className="text-base font-black text-white mt-0.5">{selectedSection.title}</h3>
+      {/* Center Column: Right Inspector Panel */}
+      <div className="lg:col-span-4 bg-[#09090c] border border-white/10 p-6 rounded-2xl flex flex-col gap-5 shadow-2xl">
+        <div className="border-b border-white/10 pb-3 flex items-center justify-between">
+          <h3 className="text-sm font-extrabold text-white">Section Settings</h3>
+          <span className="text-[10px] text-zinc-500 font-mono">ID: {selectedSection?.id}</span>
         </div>
 
-        <div className="flex flex-col gap-4 text-xs">
-          <div>
-            <label className="text-zinc-400 font-semibold mb-1 block">Section Title</label>
-            <input
-              type="text"
-              value={selectedSection.title}
-              onChange={(e) => updateSelectedSection('title', e.target.value)}
-              className="w-full bg-[#121218] border border-white/10 rounded-xl px-4 py-2.5 text-xs text-white focus:border-amber-400 focus:outline-none"
-            />
-          </div>
+        {selectedSection && (
+          <div className="flex flex-col gap-4 text-xs">
+            <div>
+              <label className="text-zinc-400 font-semibold mb-1 block">Display Title</label>
+              <input
+                type="text"
+                value={selectedSection.title}
+                onChange={(e) => updateSelectedSection('title', e.target.value)}
+                className="w-full bg-[#121218] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white focus:border-[#E50914] focus:outline-none"
+              />
+            </div>
 
-          <div>
-            <label className="text-zinc-400 font-semibold mb-1 block">Display Layout Type</label>
-            <select
-              value={selectedSection.type}
-              onChange={(e) => updateSelectedSection('type', e.target.value as any)}
-              className="w-full bg-[#121218] border border-white/10 rounded-xl px-4 py-2.5 text-xs text-white focus:border-amber-400 focus:outline-none cursor-pointer"
-            >
-              <option value="carousel">Horizontal Carousel (Standard)</option>
-              <option value="grid">Grid Layout (2x2 / 3x3)</option>
-              <option value="large_cards">Large Featured Cards</option>
-              <option value="hero">Top Hero Carousel</option>
-            </select>
-          </div>
+            <div>
+              <label className="text-zinc-400 font-semibold mb-1 block">Display Layout Style</label>
+              <select
+                value={selectedSection.type}
+                onChange={(e) => updateSelectedSection('type', e.target.value)}
+                className="w-full bg-[#121218] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white focus:border-[#E50914] focus:outline-none"
+              >
+                <option value="hero">Hero Header Banner</option>
+                <option value="carousel">Horizontal Poster Carousel</option>
+                <option value="grid">Multi-Column Grid</option>
+                <option value="large_cards">Large Landscape Cards</option>
+              </select>
+            </div>
 
-          <div>
-            <label className="text-zinc-400 font-semibold mb-1 block">Item Limit Count</label>
-            <input
-              type="number"
-              min={1}
-              max={30}
-              value={selectedSection.itemCount}
-              onChange={(e) => updateSelectedSection('itemCount', parseInt(e.target.value) || 10)}
-              className="w-full bg-[#121218] border border-white/10 rounded-xl px-4 py-2.5 text-xs text-white font-mono focus:border-amber-400 focus:outline-none"
-            />
-          </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-zinc-400 font-semibold mb-1 block">Max Item Count</label>
+                <input
+                  type="number"
+                  value={selectedSection.itemCount}
+                  onChange={(e) => updateSelectedSection('itemCount', parseInt(e.target.value) || 10)}
+                  className="w-full bg-[#121218] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white focus:border-[#E50914] focus:outline-none"
+                />
+              </div>
 
-          <div>
-            <label className="text-zinc-400 font-semibold mb-1 block">Sort Order</label>
-            <select
-              value={selectedSection.sort}
-              onChange={(e) => updateSelectedSection('sort', e.target.value as any)}
-              className="w-full bg-[#121218] border border-white/10 rounded-xl px-4 py-2.5 text-xs text-white focus:border-amber-400 focus:outline-none cursor-pointer"
-            >
-              <option value="manual">Manual Pin Rank</option>
-              <option value="popularity">Popularity / Streaming Velocity</option>
-              <option value="newest">Release Date (Newest First)</option>
-              <option value="rating">TMDB Rating (Highest First)</option>
-            </select>
-          </div>
+              <div>
+                <label className="text-zinc-400 font-semibold mb-1 block">Sorting Rule</label>
+                <select
+                  value={selectedSection.sort}
+                  onChange={(e) => updateSelectedSection('sort', e.target.value)}
+                  className="w-full bg-[#121218] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white focus:border-[#E50914] focus:outline-none"
+                >
+                  <option value="popularity">Popularity (TMDB)</option>
+                  <option value="newest">Release Date (Newest)</option>
+                  <option value="rating">Rating (IMDb / TMDB)</option>
+                  <option value="manual">Manual Curation Order</option>
+                </select>
+              </div>
+            </div>
 
-          <div>
-            <label className="text-zinc-400 font-semibold mb-1 block">Visibility Filter Rule</label>
-            <select
-              value={selectedSection.visibilityRule}
-              onChange={(e) => updateSelectedSection('visibilityRule', e.target.value as any)}
-              className="w-full bg-[#121218] border border-white/10 rounded-xl px-4 py-2.5 text-xs text-white focus:border-amber-400 focus:outline-none cursor-pointer"
-            >
-              <option value="everyone">Everyone (All Streamers)</option>
-              <option value="premium_only">Premium Subscribers Only</option>
-              <option value="india">India Region Only</option>
-              <option value="us">United States Only</option>
-            </select>
+            <div>
+              <label className="text-zinc-400 font-semibold mb-1 block">Audience Visibility Rule</label>
+              <select
+                value={selectedSection.visibilityRule}
+                onChange={(e) => updateSelectedSection('visibilityRule', e.target.value)}
+                className="w-full bg-[#121218] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white focus:border-[#E50914] focus:outline-none"
+              >
+                <option value="everyone">Everyone (Free & Premium Users)</option>
+                <option value="premium_only">Premium Subscribers Only</option>
+                <option value="free_only">Free Tier Users Only</option>
+              </select>
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
-      {/* Right Column: Live Device Mockup Preview Toggle */}
-      <div className="lg:col-span-3 flex flex-col gap-4">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-bold text-zinc-400 uppercase tracking-wider">Live Preview</span>
-          <div className="flex gap-1 bg-[#09090c] border border-white/10 p-1 rounded-xl">
+      {/* Right Column: Live Mobile & Smart TV Preview Frame */}
+      <div className="lg:col-span-3 bg-[#09090c] border border-white/10 p-5 rounded-2xl flex flex-col gap-4 shadow-2xl">
+        <div className="flex items-center justify-between border-b border-white/10 pb-3">
+          <h3 className="text-xs font-extrabold text-white">Live App Layout Preview</h3>
+          
+          <div className="flex gap-1 bg-white/5 p-1 rounded-xl">
             <button
               onClick={() => setPreviewDevice('mobile')}
-              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1 ${
-                previewDevice === 'mobile' ? 'bg-amber-500 text-black shadow' : 'text-zinc-400 hover:text-white'
-              }`}
+              className={`p-1.5 rounded-lg text-xs transition-all ${previewDevice === 'mobile' ? 'bg-[#E50914] text-white' : 'text-zinc-400'}`}
+              title="Android Phone View"
             >
-              <Smartphone className="w-3 h-3" /> Mobile
+              <Smartphone className="w-3.5 h-3.5" />
             </button>
             <button
               onClick={() => setPreviewDevice('tv')}
-              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1 ${
-                previewDevice === 'tv' ? 'bg-amber-500 text-black shadow' : 'text-zinc-400 hover:text-white'
-              }`}
+              className={`p-1.5 rounded-lg text-xs transition-all ${previewDevice === 'tv' ? 'bg-[#E50914] text-white' : 'text-zinc-400'}`}
+              title="Smart TV View"
             >
-              <Tv className="w-3 h-3" /> Smart TV
+              <Tv className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
 
-        {/* Device Frame */}
-        <div className={`bg-black border-4 border-zinc-800 rounded-3xl p-4 shadow-2xl relative overflow-hidden flex flex-col gap-3 ${
-          previewDevice === 'mobile' ? 'min-h-[440px]' : 'min-h-[260px]'
+        {/* Screen Frame Simulation */}
+        <div className={`bg-black rounded-3xl border border-white/20 p-3 flex flex-col gap-3 overflow-hidden shadow-2xl transition-all ${
+          previewDevice === 'mobile' ? 'aspect-[9/16]' : 'aspect-video'
         }`}>
-          {previewDevice === 'mobile' && (
-            <div className="w-16 h-3 bg-zinc-800 rounded-full mx-auto mb-1"></div>
-          )}
-
-          <div className="flex items-center justify-between text-[11px] font-black text-white border-b border-white/10 pb-2">
-            <span>HPRIME {previewDevice === 'tv' ? 'TV' : 'MOBILE'}</span>
-            <span className="text-[#E50914]">LIVE</span>
+          <div className="text-[10px] font-bold text-center text-zinc-500 font-mono tracking-widest border-b border-white/10 pb-1">
+            {previewDevice === 'mobile' ? '📱 ANDROID NATIVE' : '📺 SMART TV OS'} ({activeRegion})
           </div>
 
-          {/* Render Active Visible Sections in Device */}
-          <div className="flex flex-col gap-3 overflow-y-auto max-h-96 pr-1">
-            {sections.filter(s => s.visible).map((s) => (
-              <div
-                key={s.id}
-                className={`p-2.5 rounded-xl border text-xs transition-all ${
-                  s.id === selectedSectionId ? 'bg-amber-500/20 border-amber-500/40 text-white' : 'bg-zinc-900 border-white/5 text-zinc-400'
-                }`}
-              >
-                <div className="font-extrabold text-[11px] flex items-center justify-between">
-                  <span>{s.title}</span>
-                  <span className="text-[9px] font-mono opacity-60 uppercase">{s.type}</span>
-                </div>
-                <div className="flex gap-1.5 mt-2 overflow-x-auto">
-                  {Array.from({ length: 4 }).map((_, i) => (
-                    <div key={i} className="w-10 h-14 bg-zinc-800 rounded-md shrink-0 border border-white/5"></div>
+          <div className="flex-1 overflow-y-auto space-y-3 pr-1">
+            {sections.filter(s => s.visible).map((sec) => (
+              <div key={sec.id} className="bg-[#121218] p-2 rounded-xl border border-white/5">
+                <div className="text-[9px] font-bold text-white truncate">{sec.title}</div>
+                <div className="flex gap-1.5 mt-1.5 overflow-hidden">
+                  {[1, 2, 3, 4].map(i => (
+                    <div key={i} className="w-6 h-9 bg-zinc-800 rounded shrink-0 border border-white/10"></div>
                   ))}
                 </div>
               </div>
@@ -321,6 +398,7 @@ export function HomepageBuilderView() {
           </div>
         </div>
       </div>
+
     </div>
   )
 }

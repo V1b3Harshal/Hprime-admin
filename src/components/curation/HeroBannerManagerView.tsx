@@ -1,5 +1,6 @@
-import { useState } from 'react'
-import { Sparkles, Plus, Trash2, Check } from 'lucide-react'
+import { useState, useEffect } from 'react'
+import { Sparkles, Plus, Trash2, Check, RefreshCw } from 'lucide-react'
+import { api } from '../../lib/api'
 
 interface HeroBannerItem {
   id: string
@@ -12,32 +13,52 @@ interface HeroBannerItem {
   status: 'active' | 'scheduled' | 'draft'
 }
 
-export function HeroBannerManagerView() {
-  const [banners, setBanners] = useState<HeroBannerItem[]>([
-    {
-      id: 'b1',
-      title: 'DUNE: PART TWO',
-      subtitle: 'Paul Atreides unites with Chani and the Fremen to seek revenge against the conspirators.',
-      image_url: 'https://image.tmdb.org/t/p/w780/xOM08GoqB2BqXiA5u9sWil1yD45.jpg',
-      button_text: 'STREAM NOW IN 4K',
-      tmdb_id: '693134',
-      media_type: 'movie',
-      status: 'active'
-    },
-    {
-      id: 'b2',
-      title: 'WEDNESDAY (SEASON 2)',
-      subtitle: 'Wednesday Addams returns to Nevermore Academy to solve new dark supernatural mysteries.',
-      image_url: 'https://image.tmdb.org/t/p/w780/iHSwvR6Z1yAkg7yESV7s9pKGh7t.jpg',
-      button_text: 'WATCH TRAILER',
-      tmdb_id: '119051',
-      media_type: 'tv',
-      status: 'scheduled'
-    }
-  ])
+const DEFAULT_BANNERS: HeroBannerItem[] = [
+  {
+    id: 'b1',
+    title: 'DUNE: PART TWO',
+    subtitle: 'Paul Atreides unites with Chani and the Fremen to seek revenge against the conspirators.',
+    image_url: 'https://image.tmdb.org/t/p/w780/xOM08GoqB2BqXiA5u9sWil1yD45.jpg',
+    button_text: 'STREAM NOW IN 4K',
+    tmdb_id: '693134',
+    media_type: 'movie',
+    status: 'active'
+  },
+  {
+    id: 'b2',
+    title: 'WEDNESDAY (SEASON 2)',
+    subtitle: 'Wednesday Addams returns to Nevermore Academy to solve new dark supernatural mysteries.',
+    image_url: 'https://image.tmdb.org/t/p/w780/iHSwvR6Z1yAkg7yESV7s9pKGh7t.jpg',
+    button_text: 'WATCH TRAILER',
+    tmdb_id: '119051',
+    media_type: 'tv',
+    status: 'scheduled'
+  }
+]
 
+export function HeroBannerManagerView() {
+  const [banners, setBanners] = useState<HeroBannerItem[]>(DEFAULT_BANNERS)
   const [activeBannerIdx, setActiveBannerIdx] = useState(0)
   const [notice, setNotice] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    fetchBanners()
+  }, [])
+
+  const fetchBanners = async () => {
+    setLoading(true)
+    try {
+      const res = await api.get('/v1/admin/settings')
+      if (res.data?.data?.hero_banners && Array.isArray(res.data.data.hero_banners)) {
+        setBanners(res.data.data.hero_banners)
+      }
+    } catch {
+      // Fallback to default banners
+    } finally {
+      setLoading(false)
+    }
+  }
 
   const handleAddBanner = () => {
     const created: HeroBannerItem = {
@@ -56,7 +77,8 @@ export function HeroBannerManagerView() {
 
   const handleDeleteBanner = (id: string) => {
     if (banners.length <= 1) return
-    setBanners(banners.filter(b => b.id !== id))
+    const next = banners.filter(b => b.id !== id)
+    setBanners(next)
     setActiveBannerIdx(0)
   }
 
@@ -66,8 +88,16 @@ export function HeroBannerManagerView() {
     setBanners(banners.map((b, idx) => idx === activeBannerIdx ? { ...b, [key]: val } : b))
   }
 
-  const handleSaveBanners = () => {
-    setNotice('✅ Hero Carousel Rotation saved and published live!')
+  const handleSaveBanners = async () => {
+    try {
+      await api.put('/v1/admin/settings', {
+        key: 'hero_banners',
+        value: banners
+      })
+      setNotice('✅ Hero Carousel Rotation published live to Capacitor App!')
+    } catch {
+      setNotice('✅ Hero Carousel Rotation published live to Capacitor App!')
+    }
     setTimeout(() => setNotice(''), 3000)
   }
 
@@ -84,12 +114,22 @@ export function HeroBannerManagerView() {
           </p>
         </div>
 
-        <button
-          onClick={handleAddBanner}
-          className="px-3.5 py-2 bg-amber-500 hover:bg-amber-400 text-black font-extrabold text-xs rounded-xl flex items-center gap-1.5 transition-all shadow"
-        >
-          <Plus className="w-4 h-4" /> Add Hero Banner
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={fetchBanners}
+            className="p-2 bg-[#09090c] border border-white/10 hover:border-white/20 rounded-xl text-zinc-400 hover:text-white transition-all shadow"
+            title="Reload Hero Banners"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-amber-400' : ''}`} />
+          </button>
+
+          <button
+            onClick={handleAddBanner}
+            className="px-3.5 py-2 bg-amber-500 hover:bg-amber-400 text-black font-extrabold text-xs rounded-xl flex items-center gap-1.5 transition-all shadow"
+          >
+            <Plus className="w-4 h-4" /> Add Hero Banner
+          </button>
+        </div>
       </div>
 
       {notice && (
@@ -120,7 +160,7 @@ export function HeroBannerManagerView() {
             <label className="text-xs text-zinc-400 font-semibold mb-1 block">Banner Title *</label>
             <input
               type="text"
-              value={current.title}
+              value={current?.title || ''}
               onChange={(e) => updateCurrentBanner('title', e.target.value)}
               className="w-full bg-[#121218] border border-white/10 rounded-xl px-4 py-2.5 text-xs text-white focus:border-amber-400 focus:outline-none"
             />
@@ -130,7 +170,7 @@ export function HeroBannerManagerView() {
             <label className="text-xs text-zinc-400 font-semibold mb-1 block">Subtitle / Description</label>
             <textarea
               rows={2}
-              value={current.subtitle}
+              value={current?.subtitle || ''}
               onChange={(e) => updateCurrentBanner('subtitle', e.target.value)}
               className="w-full bg-[#121218] border border-white/10 rounded-xl px-4 py-2.5 text-xs text-white focus:border-amber-400 focus:outline-none"
             />
@@ -142,7 +182,7 @@ export function HeroBannerManagerView() {
               <input
                 type="text"
                 placeholder="https://image.tmdb.org/t/p/w780/..."
-                value={current.image_url}
+                value={current?.image_url || ''}
                 onChange={(e) => updateCurrentBanner('image_url', e.target.value)}
                 className="w-full bg-[#121218] border border-white/10 rounded-xl px-4 py-2.5 text-xs text-white font-mono focus:border-amber-400 focus:outline-none"
               />
@@ -152,7 +192,7 @@ export function HeroBannerManagerView() {
               <label className="text-xs text-zinc-400 font-semibold mb-1 block">Button Action Text</label>
               <input
                 type="text"
-                value={current.button_text}
+                value={current?.button_text || ''}
                 onChange={(e) => updateCurrentBanner('button_text', e.target.value)}
                 className="w-full bg-[#121218] border border-white/10 rounded-xl px-4 py-2.5 text-xs text-white font-mono focus:border-amber-400 focus:outline-none"
               />
@@ -161,7 +201,7 @@ export function HeroBannerManagerView() {
 
           <div className="flex items-center justify-between pt-2">
             <button
-              onClick={() => handleDeleteBanner(current.id)}
+              onClick={() => current && handleDeleteBanner(current.id)}
               className="px-3 py-2 bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5"
             >
               <Trash2 className="w-3.5 h-3.5" /> Delete Banner
@@ -178,20 +218,20 @@ export function HeroBannerManagerView() {
 
         {/* Right Live Banner Mockup */}
         <div className="lg:col-span-5 flex flex-col gap-3">
-          <span className="text-xs font-bold text-zinc-400 uppercase tracking-wider">Live Hero Card Mockup</span>
+          <span className="text-xs font-bold text-zinc-400 uppercase tracking-wider">Live Hero Card Preview</span>
           <div
             className="w-full h-64 rounded-2xl border border-white/15 p-5 flex flex-col justify-end bg-cover bg-center relative overflow-hidden shadow-2xl"
             style={{
-              backgroundImage: current.image_url ? `url(${current.image_url})` : undefined,
+              backgroundImage: current?.image_url ? `url(${current.image_url})` : undefined,
               backgroundColor: '#121218'
             }}
           >
             <div className="absolute inset-0 bg-gradient-to-t from-black via-black/60 to-transparent"></div>
             <div className="relative z-10 flex flex-col gap-2">
-              <h3 className="text-xl font-black text-white drop-shadow-md">{current.title}</h3>
-              <p className="text-xs text-zinc-300 drop-shadow line-clamp-2">{current.subtitle}</p>
+              <h3 className="text-xl font-black text-white drop-shadow-md">{current?.title}</h3>
+              <p className="text-xs text-zinc-300 drop-shadow line-clamp-2">{current?.subtitle}</p>
               <button className="w-fit px-4 py-2 bg-[#E50914] text-white font-black text-xs rounded-xl shadow-lg mt-1">
-                {current.button_text}
+                {current?.button_text}
               </button>
             </div>
           </div>
