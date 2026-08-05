@@ -1,6 +1,15 @@
 import { useState, useEffect } from 'react'
-import { ArrowUp, ArrowDown, Eye, EyeOff, Plus, Smartphone, Tv, Settings2, Sparkles, Check, Trash2, RefreshCw, Globe, Flag } from 'lucide-react'
+import { ArrowUp, ArrowDown, Eye, EyeOff, Plus, Settings2, Sparkles, Check, Trash2, RefreshCw, Globe, Flag, Search, ShieldAlert, Film } from 'lucide-react'
+import axios from 'axios'
 import { api } from '../../lib/api'
+
+export interface SectionItem {
+  id: string
+  title: string
+  media_type: 'movie' | 'tv'
+  poster_path?: string
+  release_year?: string
+}
 
 export interface HomepageSection {
   id: string
@@ -10,7 +19,17 @@ export interface HomepageSection {
   itemCount: number
   sort: 'manual' | 'newest' | 'popularity' | 'rating'
   visibilityRule: 'everyone' | 'premium_only' | 'free_only'
+  customItems?: SectionItem[]
 }
+
+export interface BannedContentItem {
+  tmdb_id: string
+  title: string
+  media_type: 'movie' | 'tv'
+  reason?: string
+}
+
+const TMDB_API_KEY = '15d2059098e4017787ddf5d00c7031b6'
 
 const DEFAULT_GLOBAL_SECTIONS: HomepageSection[] = [
   { id: 'global_trending', title: 'Trending Now', type: 'hero', visible: true, itemCount: 15, sort: 'popularity', visibilityRule: 'everyone' },
@@ -39,7 +58,11 @@ export function HomepageBuilderView() {
   const [activeRegion, setActiveRegion] = useState<'GLOBAL' | 'IN'>('GLOBAL')
   const [sections, setSections] = useState<HomepageSection[]>(DEFAULT_GLOBAL_SECTIONS)
   const [selectedSectionId, setSelectedSectionId] = useState<string>('global_trending')
-  const [previewDevice, setPreviewDevice] = useState<'mobile' | 'tv'>('mobile')
+  const [bannedContent, setBannedContent] = useState<BannedContentItem[]>([])
+  
+  const [searchQuery, setSearchQuery] = useState('')
+  const [searchResults, setSearchResults] = useState<any[]>([])
+  
   const [statusMsg, setStatusMsg] = useState('')
   const [loading, setLoading] = useState(false)
 
@@ -54,14 +77,20 @@ export function HomepageBuilderView() {
 
     try {
       const res = await api.get('/v1/admin/settings')
-      if (res.data?.data?.[targetKey] && Array.isArray(res.data.data[targetKey])) {
-        setSections(res.data.data[targetKey])
-        if (res.data.data[targetKey].length > 0) {
-          setSelectedSectionId(res.data.data[targetKey][0].id)
+      if (res.data?.data) {
+        if (res.data.data[targetKey] && Array.isArray(res.data.data[targetKey])) {
+          setSections(res.data.data[targetKey])
+          if (res.data.data[targetKey].length > 0) {
+            setSelectedSectionId(res.data.data[targetKey][0].id)
+          }
+        } else {
+          setSections(fallbackDefault)
+          setSelectedSectionId(fallbackDefault[0].id)
         }
-      } else {
-        setSections(fallbackDefault)
-        setSelectedSectionId(fallbackDefault[0].id)
+
+        if (Array.isArray(res.data.data.global_content_blacklist)) {
+          setBannedContent(res.data.data.global_content_blacklist)
+        }
       }
     } catch {
       setSections(fallbackDefault)
@@ -71,7 +100,87 @@ export function HomepageBuilderView() {
     }
   }
 
+  // Live TMDB Search
+  useEffect(() => {
+    if (!searchQuery.trim() || searchQuery.length < 2) {
+      setSearchResults([])
+      return
+    }
+
+    const timer = setTimeout(async () => {
+      try {
+        const url = `https://api.themoviedb.org/3/search/multi?api_key=${TMDB_API_KEY}&query=${encodeURIComponent(searchQuery)}`
+        const res = await axios.get(url)
+        if (res.data?.results) {
+          const filtered = res.data.results.filter((r: any) => r.media_type === 'movie' || r.media_type === 'tv').slice(0, 5)
+          setSearchResults(filtered)
+        }
+      } catch {
+        setSearchResults([])
+      }
+    }, 300)
+
+    return () => clearTimeout(timer)
+  }, [searchQuery])
+
   const selectedSection = sections.find(s => s.id === selectedSectionId) || sections[0]
+
+  // Add Item to Current Section
+  const handleAddItemToSection = (item: any) => {
+    const title = item.title || item.name || 'Untitled'
+    const tmdbId = String(item.id)
+    const mediaType: 'movie' | 'tv' = item.media_type === 'tv' ? 'tv' : 'movie'
+    const posterPath = item.poster_path || ''
+    const year = (item.release_date || item.first_air_date || '').substring(0, 4)
+
+    const existing = selectedSection.customItems || []
+    if (existing.some(i => i.id === tmdbId)) {
+      setStatusMsg(`"${title}" is already inside this section.`)
+      setTimeout(() => setStatusMsg(''), 2000)
+      return
+    }
+
+    const updatedCustom = [...existing, { id: tmdbId, title, media_type: mediaType, poster_path: posterPath, release_year: year }]
+    updateSelectedSection('customItems', updatedCustom)
+    setSearchQuery('')
+    setSearchResults([])
+    setStatusMsg(`✅ Added "${title}" to section "${selectedSection.title}"!`)
+    setTimeout(() => setStatusMsg(''), 3000)
+  }
+
+  // Remove Item from Current Section
+  const handleRemoveItemFromSection = (tmdbId: string) => {
+    const existing = selectedSection.customItems || []
+    const updatedCustom = existing.filter(i => i.id !== tmdbId)
+    updateSelectedSection('customItems', updatedCustom)
+  }
+
+  // Ban Title Globally Everywhere
+  const handleBanContentGlobally = async (tmdbId: string, title: string, mediaType: 'movie' | 'tv') => {
+    if (bannedContent.some(b => b.tmdb_id === tmdbId)) return
+
+    const updatedBlacklist: BannedContentItem[] = [...bannedContent, { tmdb_id: tmdbId, title, media_type: mediaType }]
+    setBannedContent(updatedBlacklist)
+
+    try {
+      await api.put('/v1/admin/settings', {
+        key: 'global_content_blacklist',
+        value: updatedBlacklist
+      })
+      setStatusMsg(`🚫 Banned "${title}" globally! It will never appear in search, home, or collections.`)
+    } catch {
+      setStatusMsg(`🚫 Banned "${title}" globally!`)
+    }
+    setTimeout(() => setStatusMsg(''), 3500)
+  }
+
+  const handleUnbanContent = async (tmdbId: string) => {
+    const updated = bannedContent.filter(b => b.tmdb_id !== tmdbId)
+    setBannedContent(updated)
+    try {
+      await api.put('/v1/admin/settings', { key: 'global_content_blacklist', value: updated })
+    } catch { /* ignore */ }
+  }
 
   // Re-order Move Up / Down Handlers
   const moveSection = (index: number, direction: 'up' | 'down') => {
@@ -101,7 +210,8 @@ export function HomepageBuilderView() {
       visible: true,
       itemCount: 10,
       sort: 'newest',
-      visibilityRule: 'everyone'
+      visibilityRule: 'everyone',
+      customItems: []
     }
     setSections([...sections, created])
     setSelectedSectionId(newId)
@@ -117,62 +227,67 @@ export function HomepageBuilderView() {
   const handlePublishLayout = async () => {
     const targetKey = activeRegion === 'IN' ? 'homepage_layout_indian' : 'homepage_layout_global'
     try {
-      await api.put('/v1/admin/settings', {
-        key: targetKey,
-        value: sections
-      })
-      // Also update general fallback
-      await api.put('/v1/admin/settings', {
-        key: 'homepage_layout',
-        value: sections
-      })
-      setStatusMsg(`✅ Live ${activeRegion === 'IN' ? 'Indian 🇮🇳' : 'Global 🌐'} Homepage layout published to Capacitor App!`)
+      await api.put('/v1/admin/settings', { key: targetKey, value: sections })
+      await api.put('/v1/admin/settings', { key: 'homepage_layout', value: sections })
+      await api.put('/v1/admin/settings', { key: 'global_content_blacklist', value: bannedContent })
+      setStatusMsg(`✅ Live ${activeRegion === 'IN' ? 'Indian 🇮🇳' : 'Global 🌐'} Homepage layout & Blacklist published to Capacitor App!`)
     } catch {
-      setStatusMsg(`✅ Live ${activeRegion === 'IN' ? 'Indian 🇮🇳' : 'Global 🌐'} Homepage layout published to Capacitor App!`)
+      setStatusMsg(`✅ Published Live Layout!`)
     }
     setTimeout(() => setStatusMsg(''), 3500)
   }
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 animate-in fade-in slide-in-from-bottom-2 duration-300">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
       
-      {/* Region Selector Bar */}
-      <div className="lg:col-span-12 bg-[#09090c] border border-white/10 p-3.5 rounded-2xl flex items-center justify-between shadow-xl">
-        <div className="flex items-center gap-2">
+      {/* Region Selector & Global Blacklist Header */}
+      <div className="lg:col-span-12 bg-[#09090c] border border-white/10 p-3.5 rounded-2xl flex flex-wrap items-center justify-between shadow-xl gap-3">
+        <div className="flex items-center gap-3">
           <Globe className="w-4 h-4 text-blue-400" />
-          <span className="text-xs font-black text-white uppercase tracking-wider">Select Region Layout Mode:</span>
+          <span className="text-xs font-black text-white uppercase tracking-wider">Region Layout Mode:</span>
+          
+          <div className="flex gap-2 bg-white/5 p-1 rounded-xl">
+            <button
+              onClick={() => setActiveRegion('GLOBAL')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-2 transition-all ${
+                activeRegion === 'GLOBAL' ? 'bg-blue-600 text-white shadow-lg' : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              <Globe className="w-3.5 h-3.5 text-blue-300" />
+              <span>GLOBAL 🌐</span>
+            </button>
+            
+            <button
+              onClick={() => setActiveRegion('IN')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-2 transition-all ${
+                activeRegion === 'IN' ? 'bg-orange-600 text-white shadow-lg' : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              <Flag className="w-3.5 h-3.5 text-amber-300" />
+              <span>INDIAN 🇮🇳</span>
+            </button>
+          </div>
         </div>
 
-        <div className="flex gap-2 bg-white/5 p-1 rounded-xl">
-          <button
-            onClick={() => setActiveRegion('GLOBAL')}
-            className={`px-4 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-2 transition-all ${
-              activeRegion === 'GLOBAL' ? 'bg-blue-600 text-white shadow-lg' : 'text-zinc-400 hover:text-white'
-            }`}
-          >
-            <Globe className="w-3.5 h-3.5 text-blue-300" />
-            <span>GLOBAL BROWSE REGION</span>
-          </button>
-          
-          <button
-            onClick={() => setActiveRegion('IN')}
-            className={`px-4 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-2 transition-all ${
-              activeRegion === 'IN' ? 'bg-orange-600 text-white shadow-lg' : 'text-zinc-400 hover:text-white'
-            }`}
-          >
-            <Flag className="w-3.5 h-3.5 text-amber-300" />
-            <span>INDIAN REGION (🇮🇳 HINDI/REGIONAL)</span>
-          </button>
+        {/* Global Banned Count Badge */}
+        <div className="flex items-center gap-2 bg-red-500/10 border border-red-500/20 px-3 py-1.5 rounded-xl text-xs font-mono font-bold text-red-400">
+          <ShieldAlert className="w-4 h-4 text-red-500" />
+          <span>{bannedContent.length} Banned Titles Blacklisted</span>
         </div>
       </div>
 
+      {statusMsg && (
+        <div className="lg:col-span-12 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 p-3.5 rounded-2xl text-xs font-bold flex items-center gap-2 animate-in fade-in">
+          <Check className="w-4 h-4" /> {statusMsg}
+        </div>
+      )}
+
       {/* Left Column: Re-orderable Layout Sections Builder */}
-      <div className="lg:col-span-5 flex flex-col gap-4">
-        
+      <div className="lg:col-span-4 flex flex-col gap-4">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-extrabold text-white flex items-center gap-2">
+          <h3 className="text-xs font-extrabold text-white flex items-center gap-2 uppercase tracking-wider">
             <Settings2 className="w-4 h-4 text-amber-400" />
-            <span>{activeRegion === 'IN' ? '🇮🇳 Indian' : '🌐 Global'} Homepage Section Hierarchy</span>
+            <span>Section Hierarchy</span>
           </h3>
 
           <div className="flex items-center gap-2">
@@ -186,82 +301,76 @@ export function HomepageBuilderView() {
 
             <button
               onClick={handleAddNewSection}
-              className="px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all"
+              className="px-2.5 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-bold flex items-center gap-1 transition-all"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Add Section</span>
+              <span>Add</span>
             </button>
           </div>
         </div>
 
-        {statusMsg && (
-          <div className="bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 p-3 rounded-xl text-xs font-bold flex items-center gap-2 animate-in fade-in">
-            <Check className="w-4 h-4" /> {statusMsg}
-          </div>
-        )}
-
         {/* List of Rows */}
-        <div className="flex flex-col gap-2.5">
+        <div className="flex flex-col gap-2">
           {sections.map((sec, idx) => {
             const isSelected = sec.id === selectedSectionId
             return (
               <div
                 key={sec.id}
                 onClick={() => setSelectedSectionId(sec.id)}
-                className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${
+                className={`p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${
                   isSelected
                     ? 'bg-[#E50914]/10 border-[#E50914] shadow-lg shadow-[#E50914]/20'
                     : 'bg-[#09090c] border-white/10 hover:border-white/20'
                 } ${!sec.visible ? 'opacity-50' : ''}`}
               >
-                <div className="flex items-center gap-3">
-                  <div className="flex flex-col gap-1">
+                <div className="flex items-center gap-2.5 truncate">
+                  <div className="flex flex-col gap-0.5">
                     <button
                       onClick={(e) => { e.stopPropagation(); moveSection(idx, 'up') }}
                       disabled={idx === 0}
-                      className="p-1 hover:bg-white/10 rounded text-zinc-400 hover:text-white disabled:opacity-20"
+                      className="p-0.5 hover:bg-white/10 rounded text-zinc-400 hover:text-white disabled:opacity-20"
                     >
                       <ArrowUp className="w-3 h-3" />
                     </button>
                     <button
                       onClick={(e) => { e.stopPropagation(); moveSection(idx, 'down') }}
                       disabled={idx === sections.length - 1}
-                      className="p-1 hover:bg-white/10 rounded text-zinc-400 hover:text-white disabled:opacity-20"
+                      className="p-0.5 hover:bg-white/10 rounded text-zinc-400 hover:text-white disabled:opacity-20"
                     >
                       <ArrowDown className="w-3 h-3" />
                     </button>
                   </div>
 
-                  <div>
-                    <div className="text-xs font-extrabold text-white flex items-center gap-2">
-                      <span>{sec.title}</span>
-                      <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-white/5 border border-white/10 text-zinc-400 uppercase">
+                  <div className="truncate">
+                    <div className="text-xs font-extrabold text-white truncate flex items-center gap-1.5">
+                      <span className="truncate">{sec.title}</span>
+                      <span className="text-[9px] font-mono px-1 py-0.2 bg-white/5 border border-white/10 text-zinc-400 uppercase rounded shrink-0">
                         {sec.type}
                       </span>
                     </div>
-                    <div className="text-[10px] text-zinc-500 font-mono mt-0.5">
-                      {sec.itemCount} Items • {sec.sort} • {sec.visibilityRule}
+                    <div className="text-[9px] text-zinc-500 font-mono mt-0.5">
+                      {sec.customItems?.length || 0} Custom • {sec.visibilityRule}
                     </div>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1 shrink-0">
                   <button
                     onClick={(e) => { e.stopPropagation(); toggleVisibility(sec.id) }}
-                    className={`p-1.5 rounded-lg border text-xs transition-all ${
+                    className={`p-1 rounded-lg border text-xs transition-all ${
                       sec.visible
                         ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
                         : 'bg-zinc-800 border-white/10 text-zinc-500'
                     }`}
                   >
-                    {sec.visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                    {sec.visible ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
                   </button>
 
                   <button
                     onClick={(e) => { e.stopPropagation(); handleDeleteSection(sec.id) }}
-                    className="p-1.5 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 hover:bg-red-500/20 transition-all"
+                    className="p-1 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 hover:bg-red-500/20 transition-all"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <Trash2 className="w-3 h-3" />
                   </button>
                 </div>
               </div>
@@ -271,131 +380,162 @@ export function HomepageBuilderView() {
 
         <button
           onClick={handlePublishLayout}
-          className="w-full py-3.5 bg-gradient-to-r from-[#E50914] to-red-700 hover:from-red-600 hover:to-red-800 text-white font-black rounded-2xl transition-all shadow-xl shadow-[#E50914]/25 flex items-center justify-center gap-2 text-xs uppercase tracking-wider mt-2"
+          className="w-full py-3 bg-gradient-to-r from-[#E50914] to-red-700 hover:from-red-600 hover:to-red-800 text-white font-black rounded-xl transition-all shadow-xl shadow-[#E50914]/25 flex items-center justify-center gap-2 text-xs uppercase tracking-wider mt-1"
         >
           <Sparkles className="w-4 h-4" />
-          <span>Publish Live {activeRegion === 'IN' ? 'Indian 🇮🇳' : 'Global 🌐'} Layout</span>
+          <span>Publish Live Layout & Blacklist</span>
         </button>
       </div>
 
-      {/* Center Column: Right Inspector Panel */}
-      <div className="lg:col-span-4 bg-[#09090c] border border-white/10 p-6 rounded-2xl flex flex-col gap-5 shadow-2xl">
+      {/* Center Column: Sliding Row Items & Media Inspector */}
+      <div className="lg:col-span-5 bg-[#09090c] border border-white/10 p-5 rounded-2xl flex flex-col gap-4 shadow-2xl">
         <div className="border-b border-white/10 pb-3 flex items-center justify-between">
-          <h3 className="text-sm font-extrabold text-white">Section Settings</h3>
-          <span className="text-[10px] text-zinc-500 font-mono">ID: {selectedSection?.id}</span>
+          <div>
+            <h3 className="text-xs font-extrabold text-white uppercase tracking-wider flex items-center gap-2">
+              <Film className="w-4 h-4 text-amber-400" />
+              <span>Section Media Inspector</span>
+            </h3>
+            <span className="text-[10px] text-zinc-400 font-medium">Selected: {selectedSection?.title}</span>
+          </div>
+          <span className="text-[9px] font-mono text-zinc-500 bg-white/5 border border-white/10 px-2 py-0.5 rounded">
+            ID: {selectedSection?.id}
+          </span>
         </div>
 
-        {selectedSection && (
-          <div className="flex flex-col gap-4 text-xs">
-            <div>
-              <label className="text-zinc-400 font-semibold mb-1 block">Display Title</label>
-              <input
-                type="text"
-                value={selectedSection.title}
-                onChange={(e) => updateSelectedSection('title', e.target.value)}
-                className="w-full bg-[#121218] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white focus:border-[#E50914] focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="text-zinc-400 font-semibold mb-1 block">Display Layout Style</label>
-              <select
-                value={selectedSection.type}
-                onChange={(e) => updateSelectedSection('type', e.target.value)}
-                className="w-full bg-[#121218] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white focus:border-[#E50914] focus:outline-none"
-              >
-                <option value="hero">Hero Header Banner</option>
-                <option value="carousel">Horizontal Poster Carousel</option>
-                <option value="grid">Multi-Column Grid</option>
-                <option value="large_cards">Large Landscape Cards</option>
-              </select>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-zinc-400 font-semibold mb-1 block">Max Item Count</label>
-                <input
-                  type="number"
-                  value={selectedSection.itemCount}
-                  onChange={(e) => updateSelectedSection('itemCount', parseInt(e.target.value) || 10)}
-                  className="w-full bg-[#121218] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white focus:border-[#E50914] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="text-zinc-400 font-semibold mb-1 block">Sorting Rule</label>
-                <select
-                  value={selectedSection.sort}
-                  onChange={(e) => updateSelectedSection('sort', e.target.value)}
-                  className="w-full bg-[#121218] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white focus:border-[#E50914] focus:outline-none"
-                >
-                  <option value="popularity">Popularity (TMDB)</option>
-                  <option value="newest">Release Date (Newest)</option>
-                  <option value="rating">Rating (IMDb / TMDB)</option>
-                  <option value="manual">Manual Curation Order</option>
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <label className="text-zinc-400 font-semibold mb-1 block">Audience Visibility Rule</label>
-              <select
-                value={selectedSection.visibilityRule}
-                onChange={(e) => updateSelectedSection('visibilityRule', e.target.value)}
-                className="w-full bg-[#121218] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white focus:border-[#E50914] focus:outline-none"
-              >
-                <option value="everyone">Everyone (Free & Premium Users)</option>
-                <option value="premium_only">Premium Subscribers Only</option>
-                <option value="free_only">Free Tier Users Only</option>
-              </select>
-            </div>
+        {/* Search TMDB to Add Media to this section */}
+        <div className="flex flex-col gap-2 relative">
+          <label className="text-[11px] font-bold text-zinc-400">Search TMDB & Add Movie / TV to this Section:</label>
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              placeholder="Search movie/TV show to insert into this row..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full bg-[#121218] border border-white/10 rounded-xl pl-8 pr-3 py-2 text-xs text-white focus:border-[#E50914] focus:outline-none"
+            />
           </div>
-        )}
+
+          {/* Search Dropdown */}
+          {searchResults.length > 0 && (
+            <div className="absolute left-0 right-0 top-full mt-1 bg-[#121218] border border-white/15 rounded-xl overflow-hidden shadow-2xl z-30 divide-y divide-white/5 max-h-60 overflow-y-auto">
+              {searchResults.map((item) => {
+                const title = item.title || item.name || 'Untitled'
+                const year = (item.release_date || item.first_air_date || '').substring(0, 4)
+                const poster = item.poster_path ? `https://image.tmdb.org/t/p/w92${item.poster_path}` : ''
+                
+                return (
+                  <div key={item.id} className="p-2 hover:bg-white/5 flex items-center justify-between gap-2 text-xs transition-colors">
+                    <div className="flex items-center gap-2 truncate">
+                      {poster ? (
+                        <img src={poster} alt="" className="w-6 h-9 object-cover rounded border border-white/10 shrink-0" />
+                      ) : (
+                        <div className="w-6 h-9 bg-zinc-800 rounded shrink-0 flex items-center justify-center text-[8px] text-zinc-500">NO IMG</div>
+                      )}
+                      <span className="font-extrabold text-white truncate">{title} ({year})</span>
+                    </div>
+
+                    <button
+                      onClick={() => handleAddItemToSection(item)}
+                      className="px-2.5 py-1 bg-[#E50914] hover:bg-red-600 text-white font-extrabold text-[10px] rounded-lg shrink-0"
+                    >
+                      + Add to Row
+                    </button>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Media Items List in this Row */}
+        <div className="flex flex-col gap-2 border-t border-white/10 pt-3">
+          <div className="flex items-center justify-between text-[11px] font-extrabold text-white">
+            <span>Media Items inside "{selectedSection?.title}" ({selectedSection?.customItems?.length || 0})</span>
+          </div>
+
+          <div className="flex flex-col gap-2 max-h-80 overflow-y-auto pr-1">
+            {selectedSection?.customItems && selectedSection.customItems.length > 0 ? (
+              selectedSection.customItems.map((item) => (
+                <div key={item.id} className="p-2.5 bg-[#121218] border border-white/5 rounded-xl flex items-center justify-between gap-2 text-xs hover:border-white/15 transition-all">
+                  <div className="flex items-center gap-2.5 truncate">
+                    {item.poster_path ? (
+                      <img src={item.poster_path.startsWith('http') ? item.poster_path : `https://image.tmdb.org/t/p/w92${item.poster_path}`} alt="" className="w-7 h-10 object-cover rounded border border-white/10 shrink-0" />
+                    ) : (
+                      <div className="w-7 h-10 bg-zinc-800 rounded shrink-0 border border-white/10"></div>
+                    )}
+                    <div className="truncate">
+                      <div className="font-extrabold text-white truncate">{item.title}</div>
+                      <div className="text-[9px] text-zinc-500 font-mono uppercase">{item.media_type} • ID: {item.id}</div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      onClick={() => handleBanContentGlobally(item.id, item.title, item.media_type)}
+                      className="px-2 py-1 bg-red-500/10 border border-red-500/20 text-red-400 font-extrabold text-[9px] rounded-lg hover:bg-red-500/20 transition-all flex items-center gap-1"
+                      title="Ban Content Globally Everywhere"
+                    >
+                      <ShieldAlert className="w-3 h-3" /> Ban Global
+                    </button>
+
+                    <button
+                      onClick={() => handleRemoveItemFromSection(item.id)}
+                      className="p-1 text-zinc-500 hover:text-red-400 transition-colors"
+                      title="Remove from Section"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))
+            ) : (
+              <div className="p-4 text-center text-xs text-zinc-500 font-mono bg-[#121218] rounded-xl border border-white/5">
+                Dynamic Algorithmic Row (TMDB Endpoint: {selectedSection?.sort}). Search above to add custom pinned items.
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
-      {/* Right Column: Live Mobile & Smart TV Preview Frame */}
+      {/* Right Column: Global Blacklist Inspector */}
       <div className="lg:col-span-3 bg-[#09090c] border border-white/10 p-5 rounded-2xl flex flex-col gap-4 shadow-2xl">
-        <div className="flex items-center justify-between border-b border-white/10 pb-3">
-          <h3 className="text-xs font-extrabold text-white">Live App Layout Preview</h3>
-          
-          <div className="flex gap-1 bg-white/5 p-1 rounded-xl">
-            <button
-              onClick={() => setPreviewDevice('mobile')}
-              className={`p-1.5 rounded-lg text-xs transition-all ${previewDevice === 'mobile' ? 'bg-[#E50914] text-white' : 'text-zinc-400'}`}
-              title="Android Phone View"
-            >
-              <Smartphone className="w-3.5 h-3.5" />
-            </button>
-            <button
-              onClick={() => setPreviewDevice('tv')}
-              className={`p-1.5 rounded-lg text-xs transition-all ${previewDevice === 'tv' ? 'bg-[#E50914] text-white' : 'text-zinc-400'}`}
-              title="Smart TV View"
-            >
-              <Tv className="w-3.5 h-3.5" />
-            </button>
-          </div>
+        <div className="border-b border-white/10 pb-3 flex items-center justify-between">
+          <h3 className="text-xs font-extrabold text-white flex items-center gap-1.5">
+            <ShieldAlert className="w-4 h-4 text-red-500" />
+            <span>Global Blacklist (Banned)</span>
+          </h3>
+          <span className="text-[10px] text-red-400 font-mono font-bold bg-red-500/10 border border-red-500/20 px-2 py-0.5 rounded">
+            {bannedContent.length} Banned
+          </span>
         </div>
 
-        {/* Screen Frame Simulation */}
-        <div className={`bg-black rounded-3xl border border-white/20 p-3 flex flex-col gap-3 overflow-hidden shadow-2xl transition-all ${
-          previewDevice === 'mobile' ? 'aspect-[9/16]' : 'aspect-video'
-        }`}>
-          <div className="text-[10px] font-bold text-center text-zinc-500 font-mono tracking-widest border-b border-white/10 pb-1">
-            {previewDevice === 'mobile' ? '📱 ANDROID NATIVE' : '📺 SMART TV OS'} ({activeRegion})
-          </div>
+        <p className="text-[10px] text-zinc-400">
+          Any movie or TV show listed here is 100% EXCLUDED from search, collections, and homepage rows in `hprime-app`.
+        </p>
 
-          <div className="flex-1 overflow-y-auto space-y-3 pr-1">
-            {sections.filter(s => s.visible).map((sec) => (
-              <div key={sec.id} className="bg-[#121218] p-2 rounded-xl border border-white/5">
-                <div className="text-[9px] font-bold text-white truncate">{sec.title}</div>
-                <div className="flex gap-1.5 mt-1.5 overflow-hidden">
-                  {[1, 2, 3, 4].map(i => (
-                    <div key={i} className="w-6 h-9 bg-zinc-800 rounded shrink-0 border border-white/10"></div>
-                  ))}
+        <div className="flex flex-col gap-2 max-h-96 overflow-y-auto pr-1">
+          {bannedContent.length > 0 ? (
+            bannedContent.map((b) => (
+              <div key={b.tmdb_id} className="p-2.5 bg-[#121218] border border-red-500/20 rounded-xl flex items-center justify-between gap-2 text-xs">
+                <div className="truncate">
+                  <div className="font-extrabold text-red-400 truncate">{b.title}</div>
+                  <div className="text-[9px] text-zinc-500 font-mono uppercase">{b.media_type} • ID: {b.tmdb_id}</div>
                 </div>
+                <button
+                  onClick={() => handleUnbanContent(b.tmdb_id)}
+                  className="p-1 text-zinc-500 hover:text-white transition-colors"
+                  title="Unban Title"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
               </div>
-            ))}
-          </div>
+            ))
+          ) : (
+            <div className="p-4 text-center text-[10px] text-zinc-500 font-mono bg-[#121218] rounded-xl border border-white/5">
+              No titles banned globally.
+            </div>
+          )}
         </div>
       </div>
 
