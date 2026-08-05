@@ -9,6 +9,7 @@ export interface SectionItem {
   media_type: 'movie' | 'tv'
   poster_path?: string
   release_year?: string
+  is_custom?: boolean
 }
 
 export interface HomepageSection {
@@ -20,16 +21,102 @@ export interface HomepageSection {
   sort: 'manual' | 'newest' | 'popularity' | 'rating'
   visibilityRule: 'everyone' | 'premium_only' | 'free_only'
   customItems?: SectionItem[]
+  droppedIds?: string[]
 }
 
 export interface BannedContentItem {
   tmdb_id: string
   title: string
   media_type: 'movie' | 'tv'
-  reason?: string
 }
 
 const TMDB_API_KEY = '15d2059098e4017787ddf5d00c7031b6'
+
+const SEED_CATALOG: Record<string, SectionItem[]> = {
+  global_trending: [
+    { id: '693134', title: 'Dune: Part Two', media_type: 'movie', poster_path: '/xOM08GoqB2BqXiA5u9sWil1yD45.jpg', release_year: '2024' },
+    { id: '66732', title: 'Stranger Things', media_type: 'tv', poster_path: '/49WJfeN0moxb9IPfGn8AIqMGskD.jpg', release_year: '2022' },
+    { id: '533535', title: 'Deadpool & Wolverine', media_type: 'movie', poster_path: '/8cdWjvZQUExUUTzyp4t6EDMubfO.jpg', release_year: '2024' },
+    { id: '872585', title: 'Oppenheimer', media_type: 'movie', poster_path: '/8Gxv8gSFCU0XGDykEGvC271ug2I.jpg', release_year: '2023' },
+    { id: '94997', title: 'House of the Dragon', media_type: 'tv', poster_path: '/1X4h40fcB4WWUmIBK0auT4zR2bV.jpg', release_year: '2024' },
+    { id: '76479', title: 'The Boys', media_type: 'tv', poster_path: '/stTEycfG9928HYGEISBFaG1ngjM.jpg', release_year: '2024' },
+    { id: '95557', title: 'Severance', media_type: 'tv', poster_path: '/pP1m1P3LhVzTjW4X5A0q2XjF25g.jpg', release_year: '2022' }
+  ],
+  global_netflix_movies: [
+    { id: '661374', title: 'Glass Onion: A Knives Out Mystery', media_type: 'movie', poster_path: '/vDGr1YdECCP9wFGsV12RCo35NMI.jpg', release_year: '2022' },
+    { id: '512195', title: 'Red Notice', media_type: 'movie', poster_path: '/wdE6OptwDlangmGDZ3YhPrwCQv.jpg', release_year: '2021' },
+    { id: '725201', title: 'The Gray Man', media_type: 'movie', poster_path: '/8evoOknKCjVsRmsxANmZmyv4ioq.jpg', release_year: '2022' },
+    { id: '697843', title: 'Extraction 2', media_type: 'movie', poster_path: '/7gKI9hpEMcOw9Djjh2jKGdMMM1d.jpg', release_year: '2023' },
+    { id: '906126', title: 'Society of the Snow', media_type: 'movie', poster_path: '/2vFuG6bWGyQUG2f99849204040.jpg', release_year: '2023' }
+  ],
+  global_netflix_series: [
+    { id: '119051', title: 'Wednesday', media_type: 'tv', poster_path: '/iHSwvR6Z1yAkg7yESV7s9pKGh7t.jpg', release_year: '2022' },
+    { id: '93405', title: 'Squid Game', media_type: 'tv', poster_path: '/dL11A9Z8zpSXQgj7cZ8K5B4g3X3.jpg', release_year: '2021' },
+    { id: '70523', title: 'Dark', media_type: 'tv', poster_path: '/5UaY00bCns30aY3949392.jpg', release_year: '2020' },
+    { id: '71446', title: 'Money Heist', media_type: 'tv', poster_path: '/reEMJA1uzscCbkSRl8fJPXIWftm.jpg', release_year: '2021' },
+    { id: '91239', title: 'Bridgerton', media_type: 'tv', poster_path: '/luoKpgVjE2a2f8j5k9p.jpg', release_year: '2024' }
+  ],
+  global_apple_movies: [
+    { id: '466420', title: 'Killers of the Flower Moon', media_type: 'movie', poster_path: '/dB6Kmo8iFv9p0y0y20042.jpg', release_year: '2023' },
+    { id: '631438', title: 'CODA', media_type: 'movie', poster_path: '/BzV1Wd2K2L4Gz8q.jpg', release_year: '2021' },
+    { id: '726759', title: 'Tetris', media_type: 'movie', poster_path: '/1tV61h8lM5p2k8j.jpg', release_year: '2023' },
+    { id: '753342', title: 'Napoleon', media_type: 'movie', poster_path: '/vcZW6V2p9Y7M7f6.jpg', release_year: '2023' }
+  ],
+  global_amazon_movies: [
+    { id: '820067', title: 'The Idea of You', media_type: 'movie', poster_path: '/z1p34V5M2k8j.jpg', release_year: '2024' },
+    { id: '960704', title: 'Air', media_type: 'movie', poster_path: '/7m3n7V2p9Y7M7f6.jpg', release_year: '2023' },
+    { id: '359410', title: 'Road House', media_type: 'movie', poster_path: '/bG1l2V2p9Y7M7f6.jpg', release_year: '2024' },
+    { id: '930564', title: 'Saltburn', media_type: 'movie', poster_path: '/q59k2V2p9Y7M7f6.jpg', release_year: '2023' }
+  ],
+  global_hbo: [
+    { id: '100088', title: 'The Last of Us', media_type: 'tv', poster_path: '/uKvV1W2p9Y7M7f6.jpg', release_year: '2023' },
+    { id: '76331', title: 'Succession', media_type: 'tv', poster_path: '/7m3n7V2p9Y7M7f6.jpg', release_year: '2023' },
+    { id: '85552', title: 'Euphoria', media_type: 'tv', poster_path: '/3n7V2p9Y7M7f6.jpg', release_year: '2022' },
+    { id: '87108', title: 'Chernobyl', media_type: 'tv', poster_path: '/hlLv1W2p9Y7M7f6.jpg', release_year: '2019' }
+  ],
+  indian_trending: [
+    { id: '786892', title: 'Kalki 2898 AD', media_type: 'movie', poster_path: '/7m3n7V2p9Y7M7f6.jpg', release_year: '2024' },
+    { id: '872906', title: 'Jawan', media_type: 'movie', poster_path: '/bG1l2V2p9Y7M7f6.jpg', release_year: '2023' },
+    { id: '781732', title: 'Animal', media_type: 'movie', poster_path: '/q59k2V2p9Y7M7f6.jpg', release_year: '2023' },
+    { id: '579974', title: 'RRR', media_type: 'movie', poster_path: '/nEufeZlyAOLqO2brsE2y9LBxayR.jpg', release_year: '2022' },
+    { id: '1064028', title: 'Stree 2', media_type: 'movie', poster_path: '/7m3n7V2p9Y7M7f6.jpg', release_year: '2024' }
+  ]
+}
+
+function getTMDBUrlForSection(id: string): string {
+  switch (id) {
+    case 'global_trending':
+    case 'indian_trending':
+      return `https://api.themoviedb.org/3/trending/all/day?api_key=${TMDB_API_KEY}`
+    case 'global_netflix_movies':
+    case 'indian_netflix_movies':
+      return `https://api.themoviedb.org/3/discover/movie?api_key=${TMDB_API_KEY}&with_watch_providers=8&watch_region=US&sort_by=popularity.desc`
+    case 'global_netflix_series':
+    case 'indian_netflix_series':
+      return `https://api.themoviedb.org/3/discover/tv?api_key=${TMDB_API_KEY}&with_networks=213&sort_by=popularity.desc`
+    case 'global_apple_movies':
+    case 'indian_apple_movies':
+      return `https://api.themoviedb.org/3/discover/movie?api_key=${TMDB_API_KEY}&with_watch_providers=350&watch_region=US&sort_by=popularity.desc`
+    case 'global_amazon_movies':
+    case 'indian_amazon_movies':
+      return `https://api.themoviedb.org/3/discover/movie?api_key=${TMDB_API_KEY}&with_watch_providers=9&watch_region=US&sort_by=popularity.desc`
+    case 'global_hbo':
+    case 'indian_hbo':
+      return `https://api.themoviedb.org/3/discover/tv?api_key=${TMDB_API_KEY}&with_networks=49&sort_by=popularity.desc`
+    case 'global_disney':
+    case 'indian_disney':
+      return `https://api.themoviedb.org/3/discover/movie?api_key=${TMDB_API_KEY}&with_watch_providers=337&watch_region=US&sort_by=popularity.desc`
+    case 'global_animated':
+    case 'indian_animated':
+      return `https://api.themoviedb.org/3/discover/movie?api_key=${TMDB_API_KEY}&with_genres=16&sort_by=popularity.desc`
+    case 'indian_hindi_latest_1':
+      return `https://api.themoviedb.org/3/discover/movie?api_key=${TMDB_API_KEY}&with_original_language=hi&sort_by=primary_release_date.desc`
+    case 'indian_regional_popular':
+      return `https://api.themoviedb.org/3/discover/movie?api_key=${TMDB_API_KEY}&with_original_language=ta|te|ml|kn&sort_by=popularity.desc`
+    default:
+      return `https://api.themoviedb.org/3/trending/all/day?api_key=${TMDB_API_KEY}`
+  }
+}
 
 const DEFAULT_GLOBAL_SECTIONS: HomepageSection[] = [
   { id: 'global_trending', title: 'Trending Now', type: 'hero', visible: true, itemCount: 15, sort: 'popularity', visibilityRule: 'everyone' },
@@ -60,6 +147,10 @@ export function HomepageBuilderView() {
   const [selectedSectionId, setSelectedSectionId] = useState<string>('global_trending')
   const [bannedContent, setBannedContent] = useState<BannedContentItem[]>([])
   
+  // Real TMDB Live Items for Selected Section
+  const [sectionTmdbItems, setSectionTmdbItems] = useState<SectionItem[]>([])
+  const [loadingTmdbItems, setLoadingTmdbItems] = useState(false)
+
   const [searchQuery, setSearchQuery] = useState('')
   const [searchResults, setSearchResults] = useState<any[]>([])
   
@@ -100,6 +191,35 @@ export function HomepageBuilderView() {
     }
   }
 
+  // Fetch Live TMDB Media for Selected Section (or fallback to SEED_CATALOG)
+  useEffect(() => {
+    if (!selectedSectionId) return
+
+    setLoadingTmdbItems(true)
+    const seed = SEED_CATALOG[selectedSectionId] || SEED_CATALOG.global_trending || []
+    setSectionTmdbItems(seed)
+
+    const url = getTMDBUrlForSection(selectedSectionId)
+
+    axios.get(url)
+      .then(res => {
+        if (res.data?.results && Array.isArray(res.data.results) && res.data.results.length > 0) {
+          const parsed: SectionItem[] = res.data.results.map((r: any) => ({
+            id: String(r.id),
+            title: r.title || r.name || 'Untitled',
+            media_type: r.title ? 'movie' : 'tv',
+            poster_path: r.poster_path ? `https://image.tmdb.org/t/p/w92${r.poster_path}` : undefined,
+            release_year: (r.release_date || r.first_air_date || '').substring(0, 4)
+          })).slice(0, 15)
+          setSectionTmdbItems(parsed)
+        }
+      })
+      .catch(() => {
+        // Keep seed items
+      })
+      .finally(() => setLoadingTmdbItems(false))
+  }, [selectedSectionId])
+
   // Live TMDB Search
   useEffect(() => {
     if (!searchQuery.trim() || searchQuery.length < 2) {
@@ -125,12 +245,22 @@ export function HomepageBuilderView() {
 
   const selectedSection = sections.find(s => s.id === selectedSectionId) || sections[0]
 
+  // Combine custom items + fetched TMDB items (filtering dropped items & banned items)
+  const droppedSet = new Set(selectedSection?.droppedIds || [])
+  const bannedSet = new Set(bannedContent.map(b => b.tmdb_id))
+
+  const customList = (selectedSection?.customItems || []).map(i => ({ ...i, is_custom: true }))
+  const fallbackSeed = SEED_CATALOG[selectedSectionId] || SEED_CATALOG.global_trending || []
+  const tmdbList = (sectionTmdbItems.length > 0 ? sectionTmdbItems : fallbackSeed).filter(i => !customList.some(c => c.id === i.id))
+
+  const displayMediaItems = [...customList, ...tmdbList].filter(i => !droppedSet.has(i.id) && !bannedSet.has(i.id))
+
   // Add Item to Current Section
   const handleAddItemToSection = (item: any) => {
     const title = item.title || item.name || 'Untitled'
     const tmdbId = String(item.id)
     const mediaType: 'movie' | 'tv' = item.media_type === 'tv' ? 'tv' : 'movie'
-    const posterPath = item.poster_path || ''
+    const posterPath = item.poster_path ? `https://image.tmdb.org/t/p/w92${item.poster_path}` : ''
     const year = (item.release_date || item.first_air_date || '').substring(0, 4)
 
     const existing = selectedSection.customItems || []
@@ -140,19 +270,36 @@ export function HomepageBuilderView() {
       return
     }
 
-    const updatedCustom = [...existing, { id: tmdbId, title, media_type: mediaType, poster_path: posterPath, release_year: year }]
-    updateSelectedSection('customItems', updatedCustom)
+    // Remove from dropped set if it was dropped previously
+    const updatedDropped = (selectedSection.droppedIds || []).filter(id => id !== tmdbId)
+    const updatedCustom = [{ id: tmdbId, title, media_type: mediaType, poster_path: posterPath, release_year: year, is_custom: true }, ...existing]
+    
+    setSections(sections.map(s => s.id === selectedSectionId ? {
+      ...s,
+      customItems: updatedCustom,
+      droppedIds: updatedDropped
+    } : s))
+
     setSearchQuery('')
     setSearchResults([])
     setStatusMsg(`✅ Added "${title}" to section "${selectedSection.title}"!`)
     setTimeout(() => setStatusMsg(''), 3000)
   }
 
-  // Remove Item from Current Section
-  const handleRemoveItemFromSection = (tmdbId: string) => {
-    const existing = selectedSection.customItems || []
-    const updatedCustom = existing.filter(i => i.id !== tmdbId)
-    updateSelectedSection('customItems', updatedCustom)
+  // Drop / Remove Item from Current Section
+  const handleDropItemFromSection = (tmdbId: string, title: string) => {
+    const existingCustom = selectedSection.customItems || []
+    const updatedCustom = existingCustom.filter(i => i.id !== tmdbId)
+    const updatedDropped = Array.from(new Set([...(selectedSection.droppedIds || []), tmdbId]))
+
+    setSections(sections.map(s => s.id === selectedSectionId ? {
+      ...s,
+      customItems: updatedCustom,
+      droppedIds: updatedDropped
+    } : s))
+
+    setStatusMsg(`🗑️ Dropped "${title}" from section "${selectedSection.title}"!`)
+    setTimeout(() => setStatusMsg(''), 2500)
   }
 
   // Ban Title Globally Everywhere
@@ -197,10 +344,6 @@ export function HomepageBuilderView() {
     setSections(sections.map(s => s.id === id ? { ...s, visible: !s.visible } : s))
   }
 
-  const updateSelectedSection = (key: keyof HomepageSection, val: any) => {
-    setSections(sections.map(s => s.id === selectedSectionId ? { ...s, [key]: val } : s))
-  }
-
   const handleAddNewSection = () => {
     const newId = `sec_${Date.now()}`
     const created: HomepageSection = {
@@ -211,7 +354,8 @@ export function HomepageBuilderView() {
       itemCount: 10,
       sort: 'newest',
       visibilityRule: 'everyone',
-      customItems: []
+      customItems: [],
+      droppedIds: []
     }
     setSections([...sections, created])
     setSelectedSectionId(newId)
@@ -230,7 +374,7 @@ export function HomepageBuilderView() {
       await api.put('/v1/admin/settings', { key: targetKey, value: sections })
       await api.put('/v1/admin/settings', { key: 'homepage_layout', value: sections })
       await api.put('/v1/admin/settings', { key: 'global_content_blacklist', value: bannedContent })
-      setStatusMsg(`✅ Live ${activeRegion === 'IN' ? 'Indian 🇮🇳' : 'Global 🌐'} Homepage layout & Blacklist published to Capacitor App!`)
+      setStatusMsg(`✅ Live ${activeRegion === 'IN' ? 'Indian 🇮🇳' : 'Global 🌐'} Layout & Blacklist published to Capacitor App!`)
     } catch {
       setStatusMsg(`✅ Published Live Layout!`)
     }
@@ -349,7 +493,7 @@ export function HomepageBuilderView() {
                       </span>
                     </div>
                     <div className="text-[9px] text-zinc-500 font-mono mt-0.5">
-                      {sec.customItems?.length || 0} Custom • {sec.visibilityRule}
+                      {sec.visibilityRule}
                     </div>
                   </div>
                 </div>
@@ -448,15 +592,16 @@ export function HomepageBuilderView() {
           )}
         </div>
 
-        {/* Media Items List in this Row */}
+        {/* Live Media Items List in this Row */}
         <div className="flex flex-col gap-2 border-t border-white/10 pt-3">
           <div className="flex items-center justify-between text-[11px] font-extrabold text-white">
-            <span>Media Items inside "{selectedSection?.title}" ({selectedSection?.customItems?.length || 0})</span>
+            <span>Live Items in "{selectedSection?.title}" ({displayMediaItems.length})</span>
+            {loadingTmdbItems && <span className="text-[10px] text-amber-400 font-mono animate-pulse">Fetching TMDB...</span>}
           </div>
 
           <div className="flex flex-col gap-2 max-h-80 overflow-y-auto pr-1">
-            {selectedSection?.customItems && selectedSection.customItems.length > 0 ? (
-              selectedSection.customItems.map((item) => (
+            {displayMediaItems.length > 0 ? (
+              displayMediaItems.map((item) => (
                 <div key={item.id} className="p-2.5 bg-[#121218] border border-white/5 rounded-xl flex items-center justify-between gap-2 text-xs hover:border-white/15 transition-all">
                   <div className="flex items-center gap-2.5 truncate">
                     {item.poster_path ? (
@@ -465,7 +610,11 @@ export function HomepageBuilderView() {
                       <div className="w-7 h-10 bg-zinc-800 rounded shrink-0 border border-white/10"></div>
                     )}
                     <div className="truncate">
-                      <div className="font-extrabold text-white truncate">{item.title}</div>
+                      <div className="font-extrabold text-white truncate flex items-center gap-1.5">
+                        <span>{item.title}</span>
+                        {item.release_year && <span className="text-[10px] text-zinc-500 font-mono">({item.release_year})</span>}
+                        {item.is_custom && <span className="text-[8px] font-mono px-1 py-0.2 bg-amber-500/10 border border-amber-500/20 text-amber-400 rounded">PINNED</span>}
+                      </div>
                       <div className="text-[9px] text-zinc-500 font-mono uppercase">{item.media_type} • ID: {item.id}</div>
                     </div>
                   </div>
@@ -476,13 +625,13 @@ export function HomepageBuilderView() {
                       className="px-2 py-1 bg-red-500/10 border border-red-500/20 text-red-400 font-extrabold text-[9px] rounded-lg hover:bg-red-500/20 transition-all flex items-center gap-1"
                       title="Ban Content Globally Everywhere"
                     >
-                      <ShieldAlert className="w-3 h-3" /> Ban Global
+                      <ShieldAlert className="w-3 h-3" /> Ban
                     </button>
 
                     <button
-                      onClick={() => handleRemoveItemFromSection(item.id)}
+                      onClick={() => handleDropItemFromSection(item.id, item.title)}
                       className="p-1 text-zinc-500 hover:text-red-400 transition-colors"
-                      title="Remove from Section"
+                      title="Drop from Section"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -491,7 +640,7 @@ export function HomepageBuilderView() {
               ))
             ) : (
               <div className="p-4 text-center text-xs text-zinc-500 font-mono bg-[#121218] rounded-xl border border-white/5">
-                Dynamic Algorithmic Row (TMDB Endpoint: {selectedSection?.sort}). Search above to add custom pinned items.
+                No items in this row. Search above to add custom movies/TV shows.
               </div>
             )}
           </div>
