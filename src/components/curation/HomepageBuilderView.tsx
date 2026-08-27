@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react'
 import { ArrowUp, ArrowDown, Eye, EyeOff, Plus, Settings2, Sparkles, Check, Trash2, RefreshCw, Globe, Flag, Search, ShieldAlert, Film, AlertTriangle } from 'lucide-react'
-import axios from 'axios'
 import { api } from '../../lib/api'
 
 export interface SectionItem {
@@ -30,40 +29,38 @@ export interface BannedContentItem {
   media_type: 'movie' | 'tv'
 }
 
-const TMDB_API_KEY = '15d2059098e4017787ddf5d00c7031b6'
-
-function getTMDBUrlForSection(id: string): string {
+function getContentWorkerUrlForSection(id: string): string {
   switch (id) {
     case 'global_trending':
     case 'indian_trending':
-      return `https://api.themoviedb.org/3/trending/all/day?api_key=${TMDB_API_KEY}`
+      return `https://content.hprime.xyz/trending/all/day`
     case 'global_netflix_movies':
     case 'indian_netflix_movies':
-      return `https://api.themoviedb.org/3/discover/movie?api_key=${TMDB_API_KEY}&with_watch_providers=8&watch_region=US&sort_by=popularity.desc`
+      return `https://content.hprime.xyz/discover/movie?with_watch_providers=8&watch_region=US&sort_by=popularity.desc`
     case 'global_netflix_series':
     case 'indian_netflix_series':
-      return `https://api.themoviedb.org/3/discover/tv?api_key=${TMDB_API_KEY}&with_networks=213&sort_by=popularity.desc`
+      return `https://content.hprime.xyz/discover/tv?with_networks=213&sort_by=popularity.desc`
     case 'global_apple_movies':
     case 'indian_apple_movies':
-      return `https://api.themoviedb.org/3/discover/movie?api_key=${TMDB_API_KEY}&with_watch_providers=350&watch_region=US&sort_by=popularity.desc`
+      return `https://content.hprime.xyz/discover/movie?with_watch_providers=350&watch_region=US&sort_by=popularity.desc`
     case 'global_amazon_movies':
     case 'indian_amazon_movies':
-      return `https://api.themoviedb.org/3/discover/movie?api_key=${TMDB_API_KEY}&with_watch_providers=9&watch_region=US&sort_by=popularity.desc`
+      return `https://content.hprime.xyz/discover/movie?with_watch_providers=9&watch_region=US&sort_by=popularity.desc`
     case 'global_hbo':
     case 'indian_hbo':
-      return `https://api.themoviedb.org/3/discover/tv?api_key=${TMDB_API_KEY}&with_networks=49&sort_by=popularity.desc`
+      return `https://content.hprime.xyz/discover/tv?with_networks=49&sort_by=popularity.desc`
     case 'global_disney':
     case 'indian_disney':
-      return `https://api.themoviedb.org/3/discover/movie?api_key=${TMDB_API_KEY}&with_watch_providers=337&watch_region=US&sort_by=popularity.desc`
+      return `https://content.hprime.xyz/discover/movie?with_watch_providers=337&watch_region=US&sort_by=popularity.desc`
     case 'global_animated':
     case 'indian_animated':
-      return `https://api.themoviedb.org/3/discover/movie?api_key=${TMDB_API_KEY}&with_genres=16&sort_by=popularity.desc`
+      return `https://content.hprime.xyz/discover/movie?with_genres=16&sort_by=popularity.desc`
     case 'indian_hindi_latest_1':
-      return `https://api.themoviedb.org/3/discover/movie?api_key=${TMDB_API_KEY}&with_original_language=hi&sort_by=primary_release_date.desc`
+      return `https://content.hprime.xyz/discover/movie?with_original_language=hi&sort_by=primary_release_date.desc`
     case 'indian_regional_popular':
-      return `https://api.themoviedb.org/3/discover/movie?api_key=${TMDB_API_KEY}&with_original_language=ta|te|ml|kn&sort_by=popularity.desc`
+      return `https://content.hprime.xyz/discover/movie?with_original_language=ta|te|ml|kn&sort_by=popularity.desc`
     default:
-      return `https://api.themoviedb.org/3/trending/all/day?api_key=${TMDB_API_KEY}`
+      return `https://content.hprime.xyz/trending/all/day`
   }
 }
 
@@ -96,7 +93,7 @@ export function HomepageBuilderView() {
   const [selectedSectionId, setSelectedSectionId] = useState<string>('global_trending')
   const [bannedContent, setBannedContent] = useState<BannedContentItem[]>([])
   
-  // Real Live TMDB Items Fetched for Selected Section
+  // Real Live Items Fetched via Backend Proxy
   const [sectionTmdbItems, setSectionTmdbItems] = useState<SectionItem[]>([])
   const [loadingTmdbItems, setLoadingTmdbItems] = useState(false)
   const [tmdbError, setTmdbError] = useState('')
@@ -141,7 +138,7 @@ export function HomepageBuilderView() {
     }
   }
 
-  // Fetch 100% Real Live Items from TMDB API / Content Worker for Selected Section
+  // Fetch 100% Real Live Items via Backend Content Proxy (/v1/admin/content-proxy)
   useEffect(() => {
     if (!selectedSectionId) return
 
@@ -149,16 +146,19 @@ export function HomepageBuilderView() {
     setTmdbError('')
     setSectionTmdbItems([])
 
-    const primaryUrl = getTMDBUrlForSection(selectedSectionId)
+    const primaryUrl = getContentWorkerUrlForSection(selectedSectionId)
 
-    axios.get(primaryUrl)
+    api.get('/v1/admin/content-proxy', { params: { targetUrl: primaryUrl } })
       .then(res => {
-        if (res.data?.results && Array.isArray(res.data.results) && res.data.results.length > 0) {
-          const parsed: SectionItem[] = res.data.results.map((r: any) => {
+        const rawList = res.data?.results || []
+        if (Array.isArray(rawList) && rawList.length > 0) {
+          const parsed: SectionItem[] = rawList.map((r: any) => {
             const title = r.title || r.name || r.original_title || 'Untitled'
-            const mediaType: 'movie' | 'tv' = r.title ? 'movie' : (r.media_type === 'tv' ? 'tv' : 'movie')
-            const posterPath = r.poster_path ? `https://image.tmdb.org/t/p/w92${r.poster_path}` : undefined
-            const year = (r.release_date || r.first_air_date || '').substring(0, 4)
+            const mediaType: 'movie' | 'tv' = (r.type === 'tv' || r.media_type === 'tv') ? 'tv' : 'movie'
+            const rawPoster = r.posterPath || r.poster_path
+            const posterPath = rawPoster ? (rawPoster.startsWith('http') ? rawPoster : `https://image.tmdb.org/t/p/w92${rawPoster}`) : undefined
+            const rawDate = r.releaseDate || r.release_date || r.first_air_date || ''
+            const year = String(rawDate).substring(0, 4)
             return {
               id: String(r.id),
               title,
@@ -169,33 +169,17 @@ export function HomepageBuilderView() {
           }).slice(0, 15)
           setSectionTmdbItems(parsed)
         } else {
-          setTmdbError('TMDB returned 0 results for this endpoint.')
+          setTmdbError('Backend Content Proxy returned 0 items for this section.')
         }
       })
       .catch((err) => {
-        console.warn('Direct TMDB fetch failed, trying fallback:', err)
-        // Fallback: try content worker
-        axios.get(`https://content.hprime.xyz/trending/all/day`)
-          .then(res => {
-            if (res.data?.results && Array.isArray(res.data.results)) {
-              const parsed: SectionItem[] = res.data.results.map((r: any) => ({
-                id: String(r.id),
-                title: r.title || r.name || 'Untitled',
-                media_type: r.title ? 'movie' : 'tv',
-                poster_path: r.poster_path ? `https://image.tmdb.org/t/p/w92${r.poster_path}` : undefined,
-                release_year: (r.release_date || r.first_air_date || '').substring(0, 4)
-              })).slice(0, 15)
-              setSectionTmdbItems(parsed)
-            } else {
-              setTmdbError('Unable to fetch live content for this section.')
-            }
-          })
-          .catch(() => setTmdbError('Network error connecting to TMDB API.'))
+        console.warn('Backend proxy fetch failed:', err)
+        setTmdbError('Error connecting to Hprime Backend Proxy.')
       })
       .finally(() => setLoadingTmdbItems(false))
   }, [selectedSectionId])
 
-  // Live TMDB Search
+  // Live Media Search via Backend Proxy (/v1/admin/content-proxy)
   useEffect(() => {
     if (!searchQuery.trim() || searchQuery.length < 2) {
       setSearchResults([])
@@ -204,12 +188,9 @@ export function HomepageBuilderView() {
 
     const timer = setTimeout(async () => {
       try {
-        const url = `https://api.themoviedb.org/3/search/multi?api_key=${TMDB_API_KEY}&query=${encodeURIComponent(searchQuery)}`
-        const res = await axios.get(url)
-        if (res.data?.results) {
-          const filtered = res.data.results.filter((r: any) => r.media_type === 'movie' || r.media_type === 'tv').slice(0, 5)
-          setSearchResults(filtered)
-        }
+        const res = await api.get('/v1/admin/content-proxy', { params: { query: searchQuery } })
+        const results = res.data?.results || []
+        setSearchResults(results.slice(0, 6))
       } catch {
         setSearchResults([])
       }
@@ -220,7 +201,7 @@ export function HomepageBuilderView() {
 
   const selectedSection = sections.find(s => s.id === selectedSectionId) || sections[0]
 
-  // Combine custom items + fetched TMDB items (filtering dropped items & banned items)
+  // Combine custom items + fetched backend proxy items (filtering dropped & banned items)
   const droppedSet = new Set(selectedSection?.droppedIds || [])
   const bannedSet = new Set(bannedContent.map(b => b.tmdb_id))
 
@@ -233,9 +214,11 @@ export function HomepageBuilderView() {
   const handleAddItemToSection = (item: any) => {
     const title = item.title || item.name || 'Untitled'
     const tmdbId = String(item.id)
-    const mediaType: 'movie' | 'tv' = item.media_type === 'tv' ? 'tv' : 'movie'
-    const posterPath = item.poster_path ? `https://image.tmdb.org/t/p/w92${item.poster_path}` : ''
-    const year = (item.release_date || item.first_air_date || '').substring(0, 4)
+    const mediaType: 'movie' | 'tv' = (item.type === 'tv' || item.media_type === 'tv') ? 'tv' : 'movie'
+    const rawPoster = item.posterPath || item.poster_path
+    const posterPath = rawPoster ? (rawPoster.startsWith('http') ? rawPoster : `https://image.tmdb.org/t/p/w92${rawPoster}`) : ''
+    const rawDate = item.releaseDate || item.release_date || item.first_air_date || ''
+    const year = String(rawDate).substring(0, 4)
 
     const existing = selectedSection.customItems || []
     if (existing.some(i => i.id === tmdbId)) {
@@ -244,7 +227,6 @@ export function HomepageBuilderView() {
       return
     }
 
-    // Remove from dropped set if it was dropped previously
     const updatedDropped = (selectedSection.droppedIds || []).filter(id => id !== tmdbId)
     const updatedCustom = [{ id: tmdbId, title, media_type: mediaType, poster_path: posterPath, release_year: year, is_custom: true }, ...existing]
     
@@ -511,7 +493,7 @@ export function HomepageBuilderView() {
           <div>
             <h3 className="text-xs font-extrabold text-white uppercase tracking-wider flex items-center gap-2">
               <Film className="w-4 h-4 text-amber-400" />
-              <span>Real Live Section Media Inspector</span>
+              <span>Backend-Proxied Media Inspector</span>
             </h3>
             <span className="text-[10px] text-zinc-400 font-medium">Selected: {selectedSection?.title}</span>
           </div>
@@ -520,9 +502,9 @@ export function HomepageBuilderView() {
           </span>
         </div>
 
-        {/* Search TMDB to Add Media to this section */}
+        {/* Search Media via Backend Proxy */}
         <div className="flex flex-col gap-2 relative">
-          <label className="text-[11px] font-bold text-zinc-400">Search Live TMDB & Add Movie / TV to this Section:</label>
+          <label className="text-[11px] font-bold text-zinc-400">Search Media via Backend & Add to Section:</label>
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
@@ -539,8 +521,10 @@ export function HomepageBuilderView() {
             <div className="absolute left-0 right-0 top-full mt-1 bg-[#121218] border border-white/15 rounded-xl overflow-hidden shadow-2xl z-30 divide-y divide-white/5 max-h-60 overflow-y-auto">
               {searchResults.map((item) => {
                 const title = item.title || item.name || 'Untitled'
-                const year = (item.release_date || item.first_air_date || '').substring(0, 4)
-                const poster = item.poster_path ? `https://image.tmdb.org/t/p/w92${item.poster_path}` : ''
+                const rawDate = item.releaseDate || item.release_date || item.first_air_date || ''
+                const year = String(rawDate).substring(0, 4)
+                const rawPoster = item.posterPath || item.poster_path
+                const poster = rawPoster ? (rawPoster.startsWith('http') ? rawPoster : `https://image.tmdb.org/t/p/w92${rawPoster}`) : ''
                 
                 return (
                   <div key={item.id} className="p-2 hover:bg-white/5 flex items-center justify-between gap-2 text-xs transition-colors">
@@ -569,8 +553,8 @@ export function HomepageBuilderView() {
         {/* Live Media Items List in this Row */}
         <div className="flex flex-col gap-2 border-t border-white/10 pt-3">
           <div className="flex items-center justify-between text-[11px] font-extrabold text-white">
-            <span>Live TMDB Items in "{selectedSection?.title}" ({displayMediaItems.length})</span>
-            {loadingTmdbItems && <span className="text-[10px] text-amber-400 font-mono animate-pulse">Fetching TMDB...</span>}
+            <span>Live Backend Items in "{selectedSection?.title}" ({displayMediaItems.length})</span>
+            {loadingTmdbItems && <span className="text-[10px] text-amber-400 font-mono animate-pulse">Fetching Backend...</span>}
           </div>
 
           {tmdbError && (
